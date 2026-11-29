@@ -282,7 +282,8 @@
     const osp = (Number(opz.ospiti) > 0 ? Number(opz.ospiti) : numCampo(v && v.guests)) || 1, cam = numCampo(v && v.totalBedrooms) || 1, cc = perCamere(st, k), q = cc ? cam : osp;
     // le figure danno il prezzo di base (€/h × ore); l'unità moltiplica: al giorno × giorni, a settimana × settimane (coeff), a soggiorno una volta
     const gd = !oreOrarie(st, k), g = srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane }), u = srvUnita(st, k);
-    const righe = figureDi(st, k).filter(f => q >= (Number(f.da) || 1)).map(f => { const o2 = over[f.id] || {}, iq = opz.noIncl ? 0 : inclQ(v, k, f.id);
+    // over[id].on: true/false forza la figura nell'offerta, mancante = secondo ospiti o camere
+    const righe = figureDi(st, k).filter(f => { const fz = (over[f.id] || {}).on; return fz === true || (fz !== false && q >= (Number(f.da) || 1)); }).map(f => { const o2 = over[f.id] || {}, iq = opz.noIncl ? 0 : inclQ(v, k, f.id);
       const oreT = gd ? 1 : nOr(o2.ore, typeof f.ore === 'number' ? f.ore : null), vh = nOr(o2.vendita, typeof f.vendita === 'number' ? f.vendita : null), ah = opz.acq ? nOr(o2.acquisto, opz.acq[k + '@h:' + f.id]) : null;
       // parte del proprietario: a ore = ore al giorno in meno; altrimenti giorni / settimane in meno (a soggiorno: compresa)
       const ore = !gd && oreT != null ? Math.max(0, oreT - iq) : oreT, gf = gd && iq ? srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane, _q: iq }) : g;
