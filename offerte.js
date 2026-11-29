@@ -202,13 +202,13 @@
     const testiEscl = k => { const l = S.inclusioniDi(st).filter(i => i.servizio === k).map(i => (o.lingua === 'en' ? i.en : i.it) || i.it || i.en).filter(Boolean); const x = srvList().find(z => z.key === k); return l.length ? l : [x ? x.label : k]; };
     const txtSrv = (k, v) => srvDi(k).on ? testiSrv(k, v) : testiEscl(k);
     // testo sotto la villa: con le ore offerte, se il servizio è a ore
-    const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', '), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) ? h : `${t} (${h})`; };
+    const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', ') || (daScheda(v, k) ? testiEscl(k).join(', ') : ''), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) ? h : `${t} (${h})`; };
     const esclK = () => srvList().filter(x => srvDi(x.key).escl).map(x => x.key);
     const esclPer = (v, k) => srvDi(k).escl && !villaComprende(v, k);
     const esclTutte = () => { const vv = scelte(); return esclK().filter(k => vv.length ? vv.every(v => esclPer(v, k)) : true); };
     const esclTesti = () => esclTutte().reduce((a, k) => a.concat(testiEscl(k)), []);
     const esclSoloVilla = v => { const t = esclTutte(); return esclK().filter(k => esclPer(v, k) && !t.includes(k)); };
-    const inclSoloVilla = v => { const tutti = inclTutte(); return srvList().filter(x => haServ(v, x.key) && !tutti.includes(x.key) && txtSrv(x.key, v).length); };
+    const inclSoloVilla = v => { const tutti = inclTutte(); return srvList().filter(x => haServ(v, x.key) && !tutti.includes(x.key) && txtVilla(x.key, v)); };
     const st = settings();
     const fmtD = (iso, lang) => new Date(S.parse(iso)).toLocaleDateString(lang === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     const rangeTxt = (p, lang) => lang === 'en' ? `${fmtD(p.from, lang)} – ${fmtD(p.to, lang)}` : `dal ${fmtD(p.from, lang)} al ${fmtD(p.to, lang)}`;
@@ -405,7 +405,8 @@
       updBro();
     };
     // voci "Le tariffe includono": di norma quelle spuntate in Impostazioni; in questa offerta si spuntano e tolgono a mano
-    const incSel = () => Array.isArray(o.incSel) ? o.incSel : S.inclusioniDi(st).filter(x => x.on !== false).map(x => x.id);
+    // di norma: quelle spuntate in Impostazioni e quelle collegate a un servizio già nell'offerta (anche spuntato da solo, es. compreso nella scheda villa)
+    const incSel = () => Array.isArray(o.incSel) ? o.incSel : S.inclusioniDi(st).filter(x => x.on !== false || (x.servizio && srvDi(x.servizio).on)).map(x => x.id);
     // voci collegate a un servizio: attive solo se quel servizio è spuntato come incluso
     const incAttiva = x => { if (!x.servizio) return true; const vv = scelte(); return vv.length ? vv.some(v => haServ(v, x.servizio)) : srvDi(x.servizio).on; };
     const incTesti = () => { const sel = incSel(); return S.inclusioniDi(st).filter(x => sel.includes(x.id) && (x.servizio ? inclTutte().includes(x.servizio) : true)).map(x => { const t = (o.lingua === 'en' ? x.en : x.it) || x.it || x.en; const v0 = scelte()[0]; return x.servizio && S.isOre(st, x.servizio) && figOff(x.servizio, v0).length > 1 ? S.nomeFigure(figOff(x.servizio, v0), o.lingua) + ': ' + t : t; }).concat(srvInclusi())
