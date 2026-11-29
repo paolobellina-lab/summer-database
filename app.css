@@ -1602,3 +1602,4 @@ html { overflow-x: clip; }
 .per-chip.per-escl { color: #b3261e; }
 #off-srv tr.off td:first-child, #off-srv tr.escl td:first-child { white-space: nowrap; }
 .off-ri-l.off-incv, .off-ri-l.off-incv b { color: #b3261e; }
+.off-nforza { display: inline-flex; margin-left: 14px; font-size: 12px; color: var(--muted, #666); vertical-align: middle; }

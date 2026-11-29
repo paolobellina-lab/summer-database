@@ -89,7 +89,8 @@
       // o nella scheda di una delle ville scelte); togliendo la spunta il servizio non c'è più (né testo né valore)
       // terzo stato "non incluso" (escl): non nell'offerta ma scritto tra "Le tariffe non includono"; di norma da Impostazioni per la tariffa del primo periodo (esclTar)
       const on = x.on === undefined ? srvDefOn(k) : !!x.on, escl = !on && !S.isVoceKey(k) && (x.on === undefined ? S.esclTarDi(st, k, ((nP() > 1 && o.periodi[0]) || o).tariff) : !!x.escl);
-      return { on, escl, modo, quota: x.quota === 'separato' || x.quota === 'totale' ? x.quota : null, prezzo: x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? String(x.prezzo) : '' }; };
+      // esclForza: "non incluso" anche nelle ville che lo comprendono dalla scheda
+      return { on, escl, esclForza: escl && !!x.esclForza, modo, quota: x.quota === 'separato' || x.quota === 'totale' ? x.quota : null, prezzo: x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? String(x.prezzo) : '' }; };
     // prezzo di un servizio per una villa: quello scritto qui nell'offerta (uguale per tutte), altrimenti quello della scheda villa, altrimenti Impostazioni
     // prezzo "di base" (senza modifiche nell'offerta): scheda villa, altrimenti Impostazioni; se settimanale, sulle settimane del periodo
     const prezzoSrvBase = (v, k, pieno) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
@@ -154,7 +155,7 @@
       return ''; };
     // compreso dalla scheda della villa (tutto o in parte) con "Da scheda villa": va sempre sotto il prezzo di quella villa, con le ore
     // anche se il servizio non è scelto nell'offerta (nascosto o non incluso): la villa lo comprende, quindi si scrive sotto la villa
-    const daScheda = (v, k) => { const d = srvDi(k); return !!v && (v.serviziInclusi || []).includes(k) && (!d.on || d.modo === 'pred'); };
+    const daScheda = (v, k) => { const d = srvDi(k); return !!v && !d.esclForza && (v.serviziInclusi || []).includes(k) && (!d.on || d.modo === 'pred'); };
     const srvNome = (x, v) => { if (x && S.isOre(st, x.key)) { const n = S.nomeFigure(figOff(x.key, v), o.lingua); if (n) return n; } return o.lingua === 'en' ? (SRV_EN[x.key] || x.label) : x.label; };
     // un servizio è incluso per una villa se "Includi tutti", oppure con "Predefinito" se la scheda villa lo ha tra i servizi compresi nel prezzo
     // compreso nel prezzo della villa: a carico di Esmeralda (già nelle spese servizi del listino) o del proprietario (scheda villa)
@@ -187,7 +188,7 @@
     const prezzato = x => typeof x.eur === 'number' && x.eur > 0;
     // il cliente "ha" il servizio in questa villa: se non è spuntato nell'offerta, mai (tolto dall'offerta);
     // se è spuntato: Includi tutti → sì; A parte tutti → se ha un prezzo; Predefinito → se la scheda lo comprende o se ha un prezzo
-    const haServ = (v, k) => { const d = srvDi(k); if (!d.on) return !S.isVoceKey(k) && (villaComprende(v, k) || (!!v && (v.serviziInclusi || []).includes(k) && parteCoperta(v, k)));
+    const haServ = (v, k) => { const d = srvDi(k); if (!d.on) return !S.isVoceKey(k) && !d.esclForza && (villaComprende(v, k) || (!!v && (v.serviziInclusi || []).includes(k) && parteCoperta(v, k)));
       if (inclusoPer(v, k)) return true; const pr = prezzoSrv(v, k); if (!(typeof pr === 'number' && pr > 0)) return false;
       return quotaOff(k) !== 'separato'; };
     // il servizio è nell'offerta per questa villa (compreso, nel totale unico o voce separata): va nella prenotazione
@@ -204,13 +205,14 @@
     const srvInclusi = () => inclTutte().filter(k => !S.isVoceKey(k) && !S.inclusioniDi(st).some(i => i.servizio === k)).map(k => { const vv = scelte(), x = srvList().find(z => z.key === k) || { key: k, label: k }, n = srvNome(x, vv[0]);
       const hh = vv.map(v => oreCli(k, v)), h = hh[0]; return h && hh.every(z => z === h) ? (n === x.label || h.indexOf(n) === 0 || S.isOre(st, k) ? h : `${n} (${h})`) : n; });
     // non inclusi: testo delle voci collegate (tutte) o il nome; in una villa che lo comprende per intero dalla scheda (proprietario) il servizio è compreso, non escluso
+    const srvVilleScheda = k => scelte().filter(v => (v.serviziInclusi || []).includes(k)).length;
     const villaComprende = (v, k) => !!v && (v.serviziInclusi || []).includes(k) && !S.inclParte(v, k);
     const testiEscl = k => { const l = S.inclusioniDi(st).filter(i => i.servizio === k).map(i => (o.lingua === 'en' ? i.en : i.it) || i.it || i.en).filter(Boolean); const x = srvList().find(z => z.key === k); return l.length ? l : [x ? x.label : k]; };
     const txtSrv = (k, v) => srvDi(k).on ? testiSrv(k, v) : testiEscl(k);
     // testo sotto la villa: con le ore offerte, se il servizio è a ore
     const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', ') || (daScheda(v, k) ? testiEscl(k).join(', ') : ''), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) || (x && t === x.label) ? h : `${t} (${h})`; };
     const esclK = () => srvList().filter(x => srvDi(x.key).escl).map(x => x.key);
-    const esclPer = (v, k) => srvDi(k).escl && !villaComprende(v, k);
+    const esclPer = (v, k) => { const d = srvDi(k); return d.escl && (d.esclForza || !(villaComprende(v, k) || (!!v && (v.serviziInclusi || []).includes(k) && parteCoperta(v, k)))); };
     const esclTutte = () => { const vv = scelte(); return esclK().filter(k => vv.length ? vv.every(v => esclPer(v, k)) : true); };
     const esclTesti = () => esclTutte().reduce((a, k) => a.concat(testiEscl(k)), []);
     const esclSoloVilla = v => { const t = esclTutte(); return esclK().filter(k => esclPer(v, k) && !t.includes(k)); };
@@ -434,7 +436,7 @@
       const lst = srvList(), pre = lst.filter(x => srvDefOn(x.key)), ext = lst.filter(x => !srvDefOn(x.key));
       const tit = t => `<tr class="off-srv-grp"><td colspan="3">${t}</td></tr>`;
       $('#off-srv').innerHTML = (pre.length ? tit('Servizi predefiniti') : '') + pre.concat(ext).map((x, i) => { const d = srvDi(x.key), cv = carScelte(x.key), cDef = cv.def, qDef = S.quotaTarDi(st, x.key, o.tariff), nEcc = cv.ecc.length; return (i === pre.length && ext.length ? tit('Servizi extra') : '') + `<tr data-ok="${esc(x.key)}" class="${d.on ? 'on' : d.escl ? 'escl' : 'off'}">
-        <td><span class="off-inc"><button type="button" class="off-tri ${d.on ? 'st-on' : d.escl ? 'st-escl' : 'st-off'}" data-son title="${d.on ? 'Incluso nell\'offerta' : d.escl ? 'Non incluso (scritto tra le voci non incluse)' : 'Nascosto'} · clic: ${d.on ? (x.voce ? 'nascosto' : 'non incluso') : d.escl ? 'nascosto' : 'incluso'}" aria-label="${esc(x.label)}">${d.on ? '✓' : d.escl ? '✕' : ''}</button><span>${esc(x.label)}${x.voce ? ' <small class="note" title="Voce delle note spese: entra nel prezzo, ma non è scritta nella mail">· voce</small>' : ''}</span></span></td>${!d.on ? `<td colspan="2">${d.escl ? '<span class="off-nincl">Not included</span>' : ''}</td></tr>` : `
+        <td><span class="off-inc"><button type="button" class="off-tri ${d.on ? 'st-on' : d.escl ? 'st-escl' : 'st-off'}" data-son title="${d.on ? 'Incluso nell\'offerta' : d.escl ? 'Non incluso (scritto tra le voci non incluse)' : 'Nascosto'} · clic: ${d.on ? (x.voce ? 'nascosto' : 'non incluso') : d.escl ? 'nascosto' : 'incluso'}" aria-label="${esc(x.label)}">${d.on ? '✓' : d.escl ? '✕' : ''}</button><span>${esc(x.label)}${x.voce ? ' <small class="note" title="Voce delle note spese: entra nel prezzo, ma non è scritta nella mail">· voce</small>' : ''}</span></span></td>${!d.on ? `<td colspan="2">${d.escl ? `<span class="off-nincl">Not included</span>${srvVilleScheda(x.key) ? `<label class="flag off-nforza" title="Scrive il servizio tra i non inclusi anche nelle ville che lo comprendono dalla scheda villa"><input type="checkbox" data-sforza="${esc(x.key)}" ${d.esclForza ? 'checked' : ''}><span>anche nelle ville che lo comprendono (${srvVilleScheda(x.key)})</span></label>` : ''}` : ''}</td></tr>` : `
         <td><div class="off-srv-modi"><div class="off-pg"><span class="off-pl">Chi paga</span><div class="off-pills" data-smode>${[['pred', 'Da scheda villa'], ['esmeralda', 'Omaggio Esmeralda'], ['parte', 'A carico cliente'], ['proprietario', 'Omaggio proprietario']].map(([m, t]) => `<button type="button" data-m="${m}" class="${d.modo === m ? 'on' : ''}${d.on && d.modo === 'pred' && m === cDef ? ' def' : ''}" ${d.on ? '' : 'disabled'}>${t}</button>`).join('')}</div></div>
           ${d.modo === 'parte' || d.modo === 'pred' ? `<div class="off-pg"><span class="off-pl">Al cliente</span><div class="off-pills" data-squota>${[['', 'Predefinito'], ['totale', 'Totale unico'], ['separato', 'Voce separata']].map(([q, t]) => `<button type="button" data-q="${q}" class="${(d.quota || '') === q ? 'on' : ''}${d.on && !d.quota && q && q === qDef ? ' def' : ''}" ${d.on ? '' : 'disabled'}>${t}</button>`).join('')}</div></div>` : ''}</div>${d.on && d.modo === 'pred' ? `<small class="note off-srv-who">${esc(chiInclude(x.key))}</small>${nEcc ? `<small class="off-ecc" title="${esc(cv.ecc.map(v => v.name + ': ' + S.CARICO_BREVE[S.caricoDef(st, v, x.key, o.tariff)]).join(', '))}">${nEcc} ${nEcc === 1 ? 'villa' : 'ville'} eccezione: ${esc(cv.ecc.map(v => v.name).join(', '))}</small>` : ''}` : ''}</td>
         <td><input data-sprz inputmode="numeric" value="${esc(d.prezzo)}" placeholder="da scheda villa" title="Vuoto: per ogni villa il prezzo della sua scheda (o quello di Impostazioni). Scritto: uguale per tutte le ville; 0 = senza prezzo" ${d.on && (d.modo === 'parte' || d.modo === 'pred') ? '' : 'disabled'} aria-label="Prezzo di ${esc(x.label)}"></td></tr>`}` + extraRow(x, d); }).join('');
@@ -582,6 +584,7 @@
     $('#off-srv').addEventListener('input', e => { const t = e.target.closest('[data-oosp]'); if (!t) return; const n = Number(String(t.value).replace(/\D/g, '')) || 0;
       if (n) o.srvOsp[t.dataset.oosp] = n; else delete o.srvOsp[t.dataset.oosp]; drawRiep(); drawTexts(); save(); });
     $('#off-srv').addEventListener('change', e => { if (e.target.closest('[data-oosp]')) drawSrv(); });
+    $('#off-srv').addEventListener('change', e => { const f = e.target.closest('[data-sforza]'); if (!f) return; const k = f.dataset.sforza; o.srv[k] = Object.assign({}, o.srv[k], { esclForza: f.checked }); drawSrv(); drawTexts(); save(); });
     $('#off-srv').addEventListener('click', e => { const box = e.target.closest('[data-ogg]'); if (!box) return; const k = box.dataset.ogg, ov = o.srvOre[k] = o.srvOre[k] || {}; let g = ggSel(k).slice();
       const b = e.target.closest('[data-gg]'); if (b) { const n = Number(b.dataset.gg); g = g.includes(n) ? g.filter(z => z !== n) : g.concat(n); if (!g.length) return; }
       else if (e.target.closest('[data-gwe]')) g = [6, 0]; else if (e.target.closest('[data-gall]')) g = [0, 1, 2, 3, 4, 5, 6]; else return;
