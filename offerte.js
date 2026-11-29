@@ -161,7 +161,9 @@
     // chi paga il servizio in questa villa (con Predefinito: Impostazioni e scheda villa)
     const caricoOff = (v, k) => { const d = srvDi(k); return d.modo === 'pred' ? S.caricoDef(settings(), v, k, o.tariff) : d.modo; };
     // non sommato al prezzo: omaggio di Esmeralda, fornito dal proprietario, o del cliente ma Predefinito (già nel listino)
-    const inclusoPer = (v, k) => { const d = srvDi(k); return d.modo === 'pred' ? inclVilla(v, k) && !(d.quota === 'separato' && S.caricoDef(settings(), v, k, o.tariff) === 'parte') : d.modo !== 'parte'; };
+    // compreso in parte dalla scheda ma la parte del proprietario copre tutto quello offerto (differenza 0 €): compreso come se fosse intero
+    const parteCoperta = (v, k) => { if (!S.inclParte(v, k)) return false; const pr = prezzoSrv(v, k); return !(typeof pr === 'number' && pr > 0); };
+    const inclusoPer = (v, k) => { const d = srvDi(k); if (d.modo === 'pred' && parteCoperta(v, k)) return true; return d.modo === 'pred' ? inclVilla(v, k) && !(d.quota === 'separato' && S.caricoDef(settings(), v, k, o.tariff) === 'parte') : d.modo !== 'parte'; };
     // servizio del cliente sommato al prezzo: "totale" = nel totale unico, "separato" = voce separata con il suo prezzo (di norma da Impostazioni)
     const quotaOff = k => { const d = srvDi(k); return d.quota || S.quotaTarDi(st, k, o.tariff); };
     const srvAttivi = () => srvList().map(x => Object.assign({}, x, srvDi(x.key))).filter(x => x.on).map(x => Object.assign(x, { eur: S.parseMoney(x.prezzo) }));
@@ -414,7 +416,7 @@
     // come esce il servizio in ogni villa scelta (con Da scheda villa): già nel listino, omaggio, sommato nel totale unico o voce separata
     const chiInclude = k => { const vv = scelte(); if (!vv.length) return 'Secondo la scheda di ogni villa';
       const LBL = { listino: 'già compreso nel listino', omaggio: 'omaggio, non sommato', totale: 'sommato nel totale unico', separata: 'voce separata' };
-      const cls = v => inclusoPer(v, k) ? (S.caricoDef(st, v, k, o.tariff) === 'parte' ? 'listino' : 'omaggio') : (quotaOff(k) === 'separato' ? 'separata' : 'totale');
+      const cls = v => inclusoPer(v, k) ? (S.caricoDef(st, v, k, o.tariff) === 'parte' && !parteCoperta(v, k) ? 'listino' : 'omaggio') : (quotaOff(k) === 'separato' ? 'separata' : 'totale');
       const n = {}; vv.forEach(v => { const c = cls(v); n[c] = (n[c] || 0) + 1; }); const ks = Object.keys(n);
       if (ks.length === 1) return (vv.length === 1 ? 'Nella villa scelta: ' : 'In tutte le ville scelte: ') + LBL[ks[0]];
       return ks.map(c => LBL[c] + ' in ' + n[c] + ' ' + (n[c] === 1 ? 'villa' : 'ville')).join(' · '); };
