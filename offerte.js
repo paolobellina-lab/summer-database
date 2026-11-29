@@ -986,7 +986,7 @@
       const chip = (k, t, n) => `<button type="button" class="rp-chip${fTipo === k ? ' on' : ''}" data-ft="${k}">${t} <b>${n}</b></button>`;
       box.innerHTML = `<section class="card"><h2>Contatti</h2>
         <p class="note">Tutti i clienti a cui hai fatto un'offerta (dallo Storico). Segna per ognuno se è un <b>Lead</b> o un <b>Prospect</b>; ogni settimana un promemoria ti ricorda quelli ancora da classificare. Il tipo vale anche per le prossime offerte allo stesso cliente.</p>
-        <div class="off-tools"><input type="search" id="off-ct-q" placeholder="Cerca nome, email, telefono o villa" value="${esc(cercaCt)}"><button type="button" class="btn" id="off-promo" title="Contatti da classificare e offerte non ancora prese o perse">Promemoria</button></div>
+        <div class="off-tools"><input type="search" id="off-ct-q" placeholder="Cerca nome, email, telefono o villa" value="${esc(cercaCt)}"><button type="button" class="btn" id="off-promo" title="Contatti da classificare e opzioni in corso">Promemoria</button></div>
         <div class="off-chips">${chip('', 'Tutti', C.length)}${chip('da', 'Da classificare', da)}${TIPI_C.map(([k, t]) => chip(k, t, C.filter(c => c.tipo === k).length)).join('')}</div>
         ${vis2.length ? `<div class="tbl-wrap"><table class="prices off-ct"><thead><tr><th>Cliente</th><th>Contatti</th><th>Offerte</th><th>Tipo</th></tr></thead><tbody>
           ${vis2.map(c => { const n = {}; c.l.forEach(x => { n[esitoDi(x)] = (n[esitoDi(x)] || 0) + 1; });
@@ -1142,7 +1142,7 @@
   }
 
   /* ---------- promemoria settimanale (all'apertura dell'app, al massimo una volta ogni 7 giorni su questo dispositivo) ----------
-   * contatti ancora da classificare (Lead/Prospect) e offerte non ancora prese o perse: si sistemano direttamente nella finestra */
+   * contatti ancora da classificare (Lead/Prospect) e opzioni in corso */
   const SETTIMANA = 7 * 864e5;
   const chiavePromo = u => 'sdb-off-promemoria:' + String(u || '').toLowerCase();
   function promemoria(ctx, forza) {
@@ -1154,9 +1154,9 @@
     stop = store.listenOfferte(l => { if (fatto) return; fatto = true; setTimeout(() => { try { stop && stop(); } catch (_) {} }); mostra(l); }, () => {});
     function mostra(l) {
       const C = contatti(l).filter(c => !c.tipo);
-      const O = l.filter(aperta).sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+      const O = []; // le offerte non prese né perse non sono più nel promemoria (v262, scelta del proprietario): l'esito si cambia nello Storico
       const OP = ctx.opzioni ? ctx.opzioni() : [], oggi = new Date().toISOString().slice(0, 10), dm = x => x ? x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(0, 4) : '';
-      if (!C.length && !O.length && !OP.length) { if (forza) toast('Niente da aggiornare: contatti classificati, offerte chiuse e nessuna opzione in corso'); return; }
+      if (!C.length && !O.length && !OP.length) { if (forza) toast('Niente da aggiornare: contatti classificati e nessuna opzione in corso'); return; }
       try { localStorage.setItem(chiavePromo(store.user), String(Date.now())); } catch (_) {}
       const MAX = 25;
       let d = document.getElementById('dlg-promo'); if (!d) { d = document.createElement('dialog'); d.id = 'dlg-promo'; d.className = 'dlg-conf dlg-promo'; document.body.appendChild(d); }
