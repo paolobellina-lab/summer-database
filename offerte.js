@@ -458,7 +458,9 @@
     const pienoSrv = (v, k) => { const x = (o.srv[k] || {}).prezzo; if (x !== undefined && String(x).trim() !== '') return S.parseMoney(x); return prezzoSrvBase(v, k, true); };
     const quotaVilla = (v, k) => { if (!v || !(v.serviziInclusi || []).includes(k) || srvDi(k).modo !== 'pred') return 0; const pn = pienoSrv(v, k); if (typeof pn !== 'number' || pn <= 0) return 0;
       if (!S.inclParte(v, k)) return pn; const pr = prezzoSrv(v, k); return Math.max(0, pn - (typeof pr === 'number' ? pr : 0)); };
-    const incVillaHtml = (v, k, label) => { const qv = quotaVilla(v, k); if (!qv) return ''; return `${label ? `<div class="off-ri-l"><span>${esc(label)}</span><b>${esc(S.money(pienoSrv(v, k)))}</b></div>` : ''}<div class="off-ri-l off-incv"><span>incluso villa</span><b>− ${esc(S.money(qv))}</b></div>`; };
+    // omaggio scelto nell'offerta (Esmeralda o proprietario): valore pieno e in rosso tutto il valore in negativo
+    const quotaOmg = (v, k) => { const m = srvDi(k).modo; if (m !== 'esmeralda' && m !== 'proprietario') return null; const pn = pienoSrv(v, k); return typeof pn === 'number' && pn > 0 ? { q: pn, lbl: m === 'esmeralda' ? 'omaggio Esmeralda' : 'omaggio proprietario' } : null; };
+    const incVillaHtml = (v, k, label) => { const om = quotaOmg(v, k), qv = om ? om.q : quotaVilla(v, k); if (!qv) return ''; return `${label ? `<div class="off-ri-l"><span>${esc(label)}</span><b>${esc(S.money(pienoSrv(v, k)))}</b></div>` : ''}<div class="off-ri-l off-incv"><span>${om ? om.lbl : 'incluso villa'}</span><b>− ${esc(S.money(qv))}</b></div>`; };
     const drawRiep = () => {
       const vv = scelte();
       $('#off-riep').innerHTML = vv.length ? vv.map(v => ogniP(pi => { const pr = prezzoDi(v), et = extraTot(v), inc = srvInclVilla(v), ag = srvAparte(v), li = listinoOf(v);
@@ -473,8 +475,8 @@
         // servizi inclusi: di norma non compresi, in questa offerta nel totale unico (omaggi: valore non sommato; del cliente: prezzo sommato e modificabile)
         const sep = ag.filter(x => quotaOff(x.key) === 'separato'), agTot = ag.filter(x => quotaOff(x.key) !== 'separato');
         const omg = inc.filter(x => !isDef(x.key)).map(x => ({ x, eur: prezzoSrv(v, x.key) }));
-        const incIn = omg.length || agTot.length ? omg.map(y => quotaVilla(v, y.x.key) ? incVillaHtml(v, y.x.key, y.x.label) : `<div class="off-ri-l"><span>${esc(y.x.label)}${tag(y.x.key)}</span><b>${typeof y.eur === 'number' ? esc(S.money(y.eur)) : '—'}</b></div>`).join('')
-          + (omg.length && omg.some(y => typeof y.eur === 'number') ? `<small class="note">omaggi non sommati</small>` : '') + agTot.map(rsIn).join('') : '<span class="note">—</span>';
+        const incIn = omg.length || agTot.length ? omg.map(y => quotaVilla(v, y.x.key) || quotaOmg(v, y.x.key) ? incVillaHtml(v, y.x.key, y.x.label) : `<div class="off-ri-l"><span>${esc(y.x.label)}${tag(y.x.key)}</span><b>${typeof y.eur === 'number' ? esc(S.money(y.eur)) : '—'}</b></div>`).join('')
+          + (omg.some(y => typeof y.eur === 'number' && !quotaVilla(v, y.x.key) && !quotaOmg(v, y.x.key)) ? `<small class="note">omaggi non sommati</small>` : '') + agTot.map(rsIn).join('') : '<span class="note">—</span>';
         const srvIn = sep.length ? sep.map(rsIn).join('') : '<span class="note">—</span>';
         const pp = perOf(v), s2 = stato(v), pTag = nP() > 1 ? `<small class="off-riep-p">Periodo ${pi + 1}${pp ? ' · ' + esc(S.dm(pp.from) + ' → ' + S.dm(pp.to)) : ''}${s2 !== 'libera' ? ` · <b class="st-${s2}">${s2 === 'occupata' ? 'occupata, non va nella mail' : 'ND'}</b>` : ''}</small>` : '';
         return `<tr data-rv="${esc(v.id)}" data-rpi="${pi}"${nP() > 1 && pi ? ' class="off-riep-alt"' : ''}><td>${nP() > 1 && pi ? '' : `<b>${esc(v.name)}</b>`}${pTag}${incRighe(v, inc)}</td><td>${affIn}${defIn}</td><td class="off-ri-c off-rs-c">${incIn}</td><td class="off-rs-c">${srvIn}</td><td><b data-rtot>${pr === null ? '—' : S.money(pr + et)}</b><small class="note" data-rt hidden></small></td></tr>`; }).join('')).join('')
