@@ -232,7 +232,7 @@
   const inclParte = (villa, k) => { if (!villa || !(villa.serviziInclusi || []).includes(k)) return null; const p = (villa.inclusiParte || {})[k]; return p && (typeof p.q === 'number' || (p.fig && Object.keys(p.fig).length)) ? p : null; };
   const inclQ = (villa, k, fid) => { const p = inclParte(villa, k); if (!p) return 0; const z = fid ? (p.fig || {})[fid] : p.q; return typeof z === 'number' && z > 0 ? z : 0; };
   // opz.giorni / opz.settimane: valori scritti nella singola offerta (es. solo weekend, 1 settimana su 2); opz._q = quantità compresa dal proprietario da togliere
-  const srvFattore = (st, k, notti, opz) => { const u = srvUnita(st, k), o = opz || {}, q = o._q != null ? o._q : (isOre(st, k) ? 0 : inclQ(o.villa, k));
+  const srvFattore = (st, k, notti, opz) => { const u = srvUnita(st, k), o = opz || {}, q = o._q != null ? o._q : (isOre(st, k) || o.noIncl ? 0 : inclQ(o.villa, k)); // noIncl: a carico del cliente per scelta, senza la parte del proprietario
     if (u.giornaliero) return Math.max(0, (o.giorni != null && o.giorni !== '' ? Math.max(0, Number(o.giorni) || 0) : srvGiorni(notti)) - q);
     if (u.settimanale) { const sw = Math.max(0, (o.settimane != null && o.settimane !== '' ? Math.max(0, Number(o.settimane) || 0) : srvSettimane(notti)) - q); return sw <= 0 ? 0 : 1 + (sw - 1) * u.coeff; }
     // a ore (senza personale): × ore scritte nell'offerta o nella prenotazione, altrimenti le ore di norma (prezziServizi[k].ore), altrimenti 1
@@ -282,7 +282,7 @@
     const osp = (Number(opz.ospiti) > 0 ? Number(opz.ospiti) : numCampo(v && v.guests)) || 1, cam = numCampo(v && v.totalBedrooms) || 1, cc = perCamere(st, k), q = cc ? cam : osp;
     // le figure danno il prezzo di base (€/h × ore); l'unità moltiplica: al giorno × giorni, a settimana × settimane (coeff), a soggiorno una volta
     const gd = !oreOrarie(st, k), g = srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane }), u = srvUnita(st, k);
-    const righe = figureDi(st, k).filter(f => q >= (Number(f.da) || 1)).map(f => { const o2 = over[f.id] || {}, iq = inclQ(v, k, f.id);
+    const righe = figureDi(st, k).filter(f => q >= (Number(f.da) || 1)).map(f => { const o2 = over[f.id] || {}, iq = opz.noIncl ? 0 : inclQ(v, k, f.id);
       const oreT = gd ? 1 : nOr(o2.ore, typeof f.ore === 'number' ? f.ore : null), vh = nOr(o2.vendita, typeof f.vendita === 'number' ? f.vendita : null), ah = opz.acq ? nOr(o2.acquisto, opz.acq[k + '@h:' + f.id]) : null;
       // parte del proprietario: a ore = ore al giorno in meno; altrimenti giorni / settimane in meno (a soggiorno: compresa)
       const ore = !gd && oreT != null ? Math.max(0, oreT - iq) : oreT, gf = gd && iq ? srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane, _q: iq }) : g;

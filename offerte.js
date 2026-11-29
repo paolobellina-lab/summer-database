@@ -93,7 +93,8 @@
     // prezzo di un servizio per una villa: quello scritto qui nell'offerta (uguale per tutte), altrimenti quello della scheda villa, altrimenti Impostazioni
     // prezzo "di base" (senza modifiche nell'offerta): scheda villa, altrimenti Impostazioni; se settimanale, sulle settimane del periodo
     const prezzoSrvBase = (v, k) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
-      const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v };
+      // "A carico cliente" scelto a mano: il cliente paga il 100%, anche se la scheda villa lo comprende (tutto o in parte)
+      const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: srvDi(k).modo === 'parte' };
       const pv = (v && v.prezziServizi || {})[k]; if (typeof pv === 'number') return S.srvPrezzo(st, k, pv, notti, tempo); const d = (st.prezziServizi || {})[k] || {};
       return S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, notti, Object.assign({ villa: v, ospiti: ospK(k), over: o.srvOre[k] }, tempo)); };
     // servizi a ore: giorni della settimana in cui c'è il servizio (o.srvOre[k]._gg = [0..6], 0 = domenica; mancante = tutti) → giorni del soggiorno che cadono in quei giorni
@@ -136,7 +137,7 @@
     const figOff = (k, v) => S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: o.srvOre[k] }).righe;
     // ore previste nell'offerta per i servizi a ore: "Chef 6 h/giorno × 14 gg = 84 h; Butler …" (per la prenotazione)
     // parte compresa dal proprietario (solo uso interno: nella mail il servizio è intero)
-    const parteTxt = (v, k) => { const p = S.inclParte(v, k); if (!p) return ''; const u = S.srvUnita(st, k), nq = z => String(z).replace('.', ',');
+    const parteTxt = (v, k) => { const p = S.inclParte(v, k); if (!p || srvDi(k).modo === 'parte') return ''; const u = S.srvUnita(st, k), nq = z => String(z).replace('.', ',');
       const uni = S.isOre(st, k) ? (S.oreOrarie(st, k) ? 'h/giorno' : u.giornaliero ? 'gg' : u.settimanale ? 'sett.' : '') : u.orario ? 'h' : u.giornaliero ? 'gg' : u.settimanale ? 'sett.' : '';
       const z = S.isOre(st, k) ? S.figureDi(st, k).filter(f => (p.fig || {})[f.id]).map(f => `${f.it} ${uni ? nq(p.fig[f.id]) + ' ' + uni : 'compreso'}`).join(', ') : `${nq(p.q)} ${uni}`;
       return z ? 'A carico del proprietario: ' + z : ''; };
