@@ -145,6 +145,14 @@
       const un = r.unita === 'settimana' ? 'sett.' : r.unita === 'soggiorno' ? '' : 'gg', uh = r.unita === 'settimana' ? 'h/sett.' : r.unita === 'soggiorno' ? 'h' : 'h/giorno';
       const l = r.righe.filter(f => typeof f.ore === 'number').map(f => `${f.it || f.en} ${String(f.ore).replace('.', ',')} ${uh}${un ? ` × ${String(Math.round(f.giorni * 10) / 10).replace('.', ',')} ${un}` : ''} = ${String(Math.round(f.ore * f.giorni * 10) / 10).replace('.', ',')} h`);
       return l.length ? l.join('; ') : null; };
+    // ore offerte al cliente (intere, senza la parte del proprietario): "Governante 8 h/giorno" o "6 h"
+    const oreCli = (k, v) => { const en = o.lingua === 'en', f2 = z => String(Math.round(z * 10) / 10).replace('.', en ? '.' : ',');
+      if (S.isOre(st, k)) { if (S.isGiorn(st, k)) return ''; const r = S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: o.srvOre[k] }), uh = r.unita === 'settimana' ? (en ? 'h/week' : 'h/sett.') : r.unita === 'soggiorno' ? 'h' : (en ? 'h/day' : 'h/giorno');
+        return r.righe.filter(f => typeof f.oreTot === 'number' && f.oreTot > 0).map(f => `${(en ? f.en : f.it) || f.it || f.en} ${f2(f.oreTot)} ${uh}`).join(', '); }
+      if (S.srvUnita(st, k).orario) { const h = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; const z = h != null ? h : hd; return typeof z === 'number' && z > 0 ? `${f2(z)} h` : ''; }
+      return ''; };
+    // compreso dalla scheda della villa (tutto o in parte) con "Da scheda villa": va sempre sotto il prezzo di quella villa, con le ore
+    const daScheda = (v, k) => { const d = srvDi(k); return !!v && d.on && d.modo === 'pred' && (v.serviziInclusi || []).includes(k); };
     const srvNome = (x, v) => { if (x && S.isOre(st, x.key)) { const n = S.nomeFigure(figOff(x.key, v), o.lingua); if (n) return n; } return o.lingua === 'en' ? (SRV_EN[x.key] || x.label) : x.label; };
     // un servizio è incluso per una villa se "Includi tutti", oppure con "Predefinito" se la scheda villa lo ha tra i servizi compresi nel prezzo
     // compreso nel prezzo della villa: a carico di Esmeralda (già nelle spese servizi del listino) o del proprietario (scheda villa)
@@ -181,7 +189,7 @@
     // il servizio è nell'offerta per questa villa (compreso, nel totale unico o voce separata): va nella prenotazione
     const inOfferta = (v, k) => { const d = srvDi(k); if (!d.on) return false; if (inclusoPer(v, k)) return true; const pr = prezzoSrv(v, k); return typeof pr === 'number' && pr > 0; };
     // elenco comune: i servizi che hanno tutte le ville dell'offerta (compresi o a pagamento); gli altri vanno sotto le ville che li hanno
-    const inclTutte = () => { const vv = scelte(); return vv.length ? srvList().filter(x => vv.every(v => haServ(v, x.key)) && oreUguale(x.key)).map(x => x.key) : srvAttivi().filter(x => x.modo === 'esmeralda' || x.modo === 'proprietario').map(x => x.key); };
+    const inclTutte = () => { const vv = scelte(); return vv.length ? srvList().filter(x => vv.every(v => haServ(v, x.key)) && !vv.some(v => daScheda(v, x.key)) && oreUguale(x.key)).map(x => x.key) : srvAttivi().filter(x => x.modo === 'esmeralda' || x.modo === 'proprietario').map(x => x.key); };
     const descrSel = k => { const sel = incSel(); return S.inclusioniDi(st).filter(i => i.servizio === k && sel.includes(i.id)); };
     const testiSrv = (k, v) => { if (S.isVoceKey(k)) return []; let l = descrSel(k).map(i => (o.lingua === 'en' ? i.en : i.it) || i.it || i.en); const x = srvList().find(z => z.key === k);
       if (l.length && S.isOre(st, k) && figOff(k, v).length > 1) l = [srvNome(x || { key: k, label: k }, v) + ': ' + l.join(', ')];
@@ -193,6 +201,8 @@
     const villaComprende = (v, k) => !!v && (v.serviziInclusi || []).includes(k) && !S.inclParte(v, k);
     const testiEscl = k => { const l = S.inclusioniDi(st).filter(i => i.servizio === k).map(i => (o.lingua === 'en' ? i.en : i.it) || i.it || i.en).filter(Boolean); const x = srvList().find(z => z.key === k); return l.length ? l : [x ? x.label : k]; };
     const txtSrv = (k, v) => srvDi(k).on ? testiSrv(k, v) : testiEscl(k);
+    // testo sotto la villa: con le ore offerte, se il servizio è a ore
+    const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', '), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) ? h : `${t} (${h})`; };
     const esclK = () => srvList().filter(x => srvDi(x.key).escl).map(x => x.key);
     const esclPer = (v, k) => srvDi(k).escl && !villaComprende(v, k);
     const esclTutte = () => { const vv = scelte(); return esclK().filter(k => vv.length ? vv.every(v => esclPer(v, k)) : true); };
@@ -635,7 +645,7 @@
         try { const r = await fetch('icons/logo-240.png'); const bytes = new Uint8Array(await r.arrayBuffer()); B.push({ logo: { bytes, ext: 'png', w: 240, h: 240, width: 1500 } }); } catch (_) {}
         B.push({ p: l.titolo.toUpperCase(), center: true, bold: true, color: 'B29362', after: 40 }, { p: periodoTxt(), center: true, big: true, color: '142861', after: 240 });
         o.intro.split('\n').forEach(t => B.push({ p: t }));
-        const sel = scelte();
+        const sel = scelte(), RV = righeVille();
         for (let i = 0; i < sel.length; i++) {
           const v = sel[i]; msg(`<p class="note">Preparo ${esc(v.name)} (${i + 1} di ${sel.length})…</p>`);
           const fs = await fotoDi(v, 1400, 0.8);
@@ -648,15 +658,14 @@
           if (vis(v, 'descrizione')) B.push({ p: anonTxt(v, v.descrizione) });
           if (vis(v, 'servizi')) B.push({ h2: l.servizi }, { p: anonTxt(v, v.servizi) });
           if (!conCod() && vis(v, 'linkSito')) B.push({ p: `${l.sito}: ${v.linkSito}`, small: true });
-          { const rv = righeVille().find(z => z.v.id === v.id); rv.per.forEach(q => { B.push({ price: [nP() > 1 ? q.lab : l.prezzo, q.pu === null ? l.richiesta : euro(q.pu)] });
-            if (q.sep.length) { q.sep.forEach(x => B.push({ p: `+ ${x.nome}: ${euro(x.eur)}`, small: true })); B.push({ p: `${TOT()}: ${euro(q.pr)}`, bold: true }); } }); }
+          const rv = RV.find(z => z.v.id === v.id); rv.per.forEach(q => { B.push({ price: [nP() > 1 ? q.lab : l.prezzo, q.pu === null ? l.richiesta : euro(q.pu)] }); });
+          if (rv.incl) B.push({ p: `${l.inclVilla}: ${rv.incl}`, small: true });
+          if (rv.escl) B.push({ p: `${l.esclVilla}: ${rv.escl}`, small: true });
           linkWb(v).forEach(u => B.push({ p: `${l.webBro}: ${u}`, small: true }));
-          const iv = inclSoloVilla(v); if (iv.length) B.push({ p: `${l.inclVilla}: ${iv.map(x => txtSrv(x.key, v).join(', ')).join('; ')}`, small: true });
-          const ev = esclSoloVilla(v); if (ev.length) B.push({ p: `${l.esclVilla}: ${ev.map(k => testiEscl(k).join(', ')).join('; ')}`, small: true });
           if ((o.note[v.id] || '').trim()) B.push({ p: o.note[v.id].trim(), small: true });
         }
         B.push({ pageBreak: true });
-        { const inc = incTesti(), ex = esclTesti(); if (inc.length) { B.push({ h2: l.inclusiTit }); inc.forEach(t => B.push({ p: '• ' + t, after: 0 })); B.push({ p: '' }); } if (ex.length) { B.push({ h2: l.esclTit }); ex.forEach(t => B.push({ p: '• ' + t, after: 0 })); B.push({ p: '' }); } }
+        { const inc = incTesti(), ex = esclTesti().concat(RV.sepComuni); if (inc.length) { B.push({ h2: l.inclusiTit }); inc.forEach(t => B.push({ p: '• ' + t, after: 0 })); B.push({ p: '' }); } if (ex.length) { B.push({ h2: l.esclTit }); ex.forEach(t => B.push({ p: '• ' + t, after: 0 })); B.push({ p: '' }); } }
         o.chiusa.split('\n').forEach(t => B.push({ p: t }));
         B.push({ p: l.soggetta, bold: true }, { p: l.saluti, after: 0 }); (o.firma || FIRMA).split('\n').forEach((t, k) => B.push({ p: t, bold: k === 0, after: 0 }));
         X.scarica(nomeFile() + '.docx', new Blob([X.docx(B)], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
@@ -677,10 +686,10 @@
         const base = baseP()[o.idx], mese = base ? new Date(S.parse(base.from)).toLocaleDateString(o.lingua === 'en' ? 'en-GB' : 'it-IT', { month: 'long', timeZone: 'UTC' }) : '';
         const p = perOf(v), diverso = p && (nP() > 1 || (base && (p.from !== base.from || p.to !== base.to)));
         return (o.lingua === 'en' ? `${mese ? mese[0].toUpperCase() + mese.slice(1) + ' ' : ''}${tarEn} ${l.tariffa}` : `${l.tariffa} ${tar.toLowerCase()}${mese ? ' ' + mese : ''}`) + (diverso ? ' ' + rangeTxt(p, o.lingua) : ''); };
-      return scelte().map(v => {
+      const out = scelte().map(v => {
         // un prezzo per ogni periodo; con più periodi solo quelli in cui la villa è libera
         // pr = prezzo totale (per l'ordine), pu = totale unico mostrato come prezzo, sep = voci separate con il loro prezzo
-        const tutti = ogniP(i => { const pr = prezzoTot(v), pu = prezzoUnico(v), sep = pr === null ? [] : sepVilla(v).map(x => ({ nome: x.nome, eur: x.eur }));
+        const tutti = ogniP(i => { const pr = prezzoTot(v), pu = prezzoUnico(v), sep = pr === null ? [] : sepVilla(v).map(x => ({ key: x.key, nome: x.nome, eur: x.eur }));
           return { i, disp: stato(v) === 'libera', p: perOf(v), pr, pu, sep, lab: labDi(v), prTxt: pu === null ? l.richiesta : eurT(pu), totTxt: pr === null ? '' : eurT(pr) }; });
         const per = nP() > 1 ? tutti.filter(q => q.disp) : tutti, f = per[0] || tutti[0];
         return { v, per: per.length ? per : [f], p: f.p, pr: f.pr, lab: f.lab, prTxt: f.prTxt }; })
@@ -690,8 +699,16 @@
           titolo: nomeOff(v),
           codice: '', sito: !conCod() && vis(v, 'linkSito') ? String(v.linkSito).trim() : '',
           video: vis(v, 'vimeo') ? String(v.vimeo).trim() : vis(v, 'youtube') ? String(v.youtube).trim() : '', psw: vis(v, 'psw') ? String(v.psw).trim() : '',
-          wb: linkWb(v), incl: iv.length ? iv.map(x => txtSrv(x.key, v).join(', ')).join('; ') : '', escl: esclSoloVilla(v).map(k => testiEscl(k).join(', ')).join('; ') });
+          wb: linkWb(v), incl: iv.length ? iv.map(x => txtVilla(x.key, v)).join('; ') : '', escl: esclSoloVilla(v).map(k => testiEscl(k).join(', ')).join('; ') });
       });
+      // servizi a voce separata: non sono compresi, vanno tra i non inclusi con il loro prezzo (in comune se uguali in tutte le ville)
+      const sepDi = r => { const m = {}; r.per.forEach(q => q.sep.forEach(x => { (m[x.key] = m[x.key] || { nome: x.nome, eur: [] }).eur.push(x.eur); })); return m; };
+      const mm = out.map(sepDi), chiavi = [...new Set(mm.reduce((a, m) => a.concat(Object.keys(m)), []))];
+      const txtSep = z => `${z.nome}: ${[...new Set(z.eur)].map(e => eurT(e)).join(' / ')}`;
+      const com = chiavi.filter(k => mm.every(m => m[k] && m[k].nome === mm[0][k].nome && m[k].eur.join() === mm[0][k].eur.join()));
+      out.forEach((r, i) => { const sv = Object.keys(mm[i]).filter(k => !com.includes(k)).map(k => txtSep(mm[i][k])); r.escl = [r.escl].concat(sv).filter(Boolean).join('; '); });
+      out.sepComuni = com.map(k => txtSep(mm[0][k]));
+      return out;
     }
     // mail: HTML con stili in linea e foto incorporate, copiato negli appunti per incollarlo in Gmail
     async function htmlMail() {
@@ -704,20 +721,21 @@
       let h = `<div style="font-family:${z.font};color:${z.testo};font-size:${z.size}px;line-height:1.55">`;
       h += o.intro.split('\n').map(t => P(esc(t) || '<br>')).join('') + BR;
       h += TIT(l.proposte) + (sep ? HR : BR);
-      for (const r of righeVille()) {
+      const RV = righeVille();
+      for (const r of RV) {
         const titolo = esc(r.titolo);
         h += P(`<b${acc !== '#000000' ? ` style="color:${acc};font-size:${z.size + 2}px"` : ''}>${r.sito ? link(r.sito, titolo) : titolo}</b>${r.codice ? ` <b style="${acc !== '#000000' ? 'font-weight:normal;font-size:' + (z.size - 2) + 'px;letter-spacing:1px;color:' + z.testo : ''}">${esc(r.codice)}</b>` : ''}`);
         if (r.video) h += P(`${esc(l.video)} ${link(r.video, esc(l.qui))}${r.psw ? ' (psw: ' + esc(r.psw) + ')' : ''}`);
         r.per.forEach((q, j) => { h += P(`<b>${esc(q.lab)}:</b> ${q.pu === null ? esc(l.richiesta) : eurT(q.pu)}${!j && r.nota ? ' - ' + esc(r.nota) + ' -' : ''}`);
-          if (q.sep.length) { q.sep.forEach(x => { h += P(`+ ${esc(x.nome)}: ${eurT(x.eur)}`); }); h += P(`<b>${esc(TOT())}: ${q.totTxt}</b>`); } });
-        r.wb.forEach(u => { h += P(`${esc(l.webBro)}: ${link(u, esc(l.qui))}`); });
+        });
         if (r.incl) h += P(`${esc(l.inclVilla)}: ${esc(r.incl)}`);
         if (r.escl) h += P(`${esc(l.esclVilla)}: ${esc(r.escl)}`);
+        r.wb.forEach(u => { h += P(`${esc(l.webBro)}: ${link(u, esc(l.qui))}`); });
         h += sep ? HR : BR;
       }
       const inc = incTesti();
       if (inc.length) h += TIT(l.inclusiTit) + `<ul style="margin:6px 0 12px;padding-left:22px">${inc.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
-      const exc = esclTesti(); if (exc.length) h += TIT(l.esclTit) + `<ul style="margin:6px 0 12px;padding-left:22px">${exc.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+      const exc = esclTesti().concat(RV.sepComuni); if (exc.length) h += TIT(l.esclTit) + `<ul style="margin:6px 0 12px;padding-left:22px">${exc.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
       h += o.chiusa.split('\n').filter(t => t.trim()).map(t => P(esc(t))).join('');
       h += P(`<b><i>${esc(l.soggetta)}</i></b>`, acc !== '#000000' ? 'color:' + acc : '');
       h += P(esc(l.saluti) + ',', 'margin-top:8px') + (o.firma || FIRMA).split('\n').map((t, k) => P(k === 0 ? `<b>${esc(t)}</b>` : esc(t))).join('');
@@ -731,18 +749,19 @@
     function testoWA() {
       const l = L(); const B = t => `*${String(t).replace(/\*/g, '')}*`; const r0 = [];
       r0.push(o.intro.trim(), '', B(l.proposte), '');
-      righeVille().forEach(r => {
+      const RV = righeVille();
+      RV.forEach(r => {
         r0.push(B(r.titolo) + (r.codice ? ' (' + r.codice + ')' : ''));
         if (r.sito) r0.push(r.sito);
         if (r.video) r0.push(`${l.video}: ${r.video}${r.psw ? ' (psw: ' + r.psw + ')' : ''}`);
-        r.per.forEach((q, j) => { r0.push(`${q.lab}: ${B(q.prTxt)}${!j && r.nota ? ' – ' + r.nota : ''}`); if (q.sep.length) { q.sep.forEach(x => r0.push(`+ ${x.nome}: ${eurT(x.eur)}`)); r0.push(`${TOT()}: ${B(q.totTxt)}`); } });
-        r.wb.forEach(u => r0.push(`${l.webBro}: ${u}`));
+        r.per.forEach((q, j) => { r0.push(`${q.lab}: ${B(q.prTxt)}${!j && r.nota ? ' – ' + r.nota : ''}`); });
         if (r.incl) r0.push(`${l.inclVilla}: ${r.incl}`);
         if (r.escl) r0.push(`${l.esclVilla}: ${r.escl}`);
+        r.wb.forEach(u => r0.push(`${l.webBro}: ${u}`));
         r0.push('');
       });
       const inc = incTesti(); if (inc.length) r0.push(B(l.inclusiTit), ...inc.map(t => '• ' + t), '');
-      const exc = esclTesti(); if (exc.length) r0.push(B(l.esclTit), ...exc.map(t => '• ' + t), '');
+      const exc = esclTesti().concat(RV.sepComuni); if (exc.length) r0.push(B(l.esclTit), ...exc.map(t => '• ' + t), '');
       o.chiusa.split('\n').filter(t => t.trim()).forEach(t => r0.push(t.trim()));
       r0.push(`_${l.soggetta}_`, '', l.saluti + ',');
       (o.firma || FIRMA).split('\n').forEach((t, k) => { if (t.trim()) r0.push(k === 0 ? B(t.trim()) : t.trim()); });
@@ -839,7 +858,7 @@
           linea(y); g.font = font(nP() > 1 ? 19 : 23, true); g.fillStyle = GOLD; g.fillText(q.lab.toUpperCase().slice(0, 70), M, y + 62);
           g.font = font(40, true); g.fillStyle = NAVY; g.textAlign = 'right'; g.fillText(q.prTxt, W - M, y + 66); g.textAlign = 'left';
           linea(y + 96); y += 116;
-          if (q.sep.length) { for (const x of q.sep) await riga('+ ' + x.nome, eurT(x.eur)); await riga(TOT(), q.totTxt); } }
+        }
         if (r.nota) await testo(r.nota, { px: 23, it: true, dopo: 8 });
         if (r.incl) await riga(l.inclVilla, r.incl);
         if (r.escl) await riga(l.esclVilla, r.escl);
@@ -857,7 +876,7 @@
       if (inc.length) { await testo(l.inclusiTit.toUpperCase(), { px: 24, b: true, col: GOLD, spazio: 3, dopo: 14 });
         for (const t of inc) { if (y + 40 > FONDO) await nuova(); g.fillStyle = GOLD; g.beginPath(); g.arc(M + 8, y + 17, 5, 0, 7); g.fill(); await testo(t, { px: 25, x: M + 32, w: CW - 32, dopo: 4 }); }
         y += 30; }
-      const exc = esclTesti();
+      const exc = esclTesti().concat(R.sepComuni);
       if (exc.length) { if (y + 120 > FONDO) await nuova(); await testo(l.esclTit.toUpperCase(), { px: 24, b: true, col: GOLD, spazio: 3, dopo: 14 });
         for (const t of exc) { if (y + 40 > FONDO) await nuova(); g.fillStyle = GOLD; g.beginPath(); g.arc(M + 8, y + 17, 5, 0, 7); g.fill(); await testo(t, { px: 25, x: M + 32, w: CW - 32, dopo: 4 }); }
         y += 30; }
