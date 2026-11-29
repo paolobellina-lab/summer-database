@@ -152,7 +152,8 @@
       if (S.srvUnita(st, k).orario) { const h = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; const z = h != null ? h : hd; return typeof z === 'number' && z > 0 ? `${f2(z)} h` : ''; }
       return ''; };
     // compreso dalla scheda della villa (tutto o in parte) con "Da scheda villa": va sempre sotto il prezzo di quella villa, con le ore
-    const daScheda = (v, k) => { const d = srvDi(k); return !!v && d.on && d.modo === 'pred' && (v.serviziInclusi || []).includes(k); };
+    // anche se il servizio non è scelto nell'offerta (nascosto o non incluso): la villa lo comprende, quindi si scrive sotto la villa
+    const daScheda = (v, k) => { const d = srvDi(k); return !!v && (v.serviziInclusi || []).includes(k) && (!d.on || d.modo === 'pred'); };
     const srvNome = (x, v) => { if (x && S.isOre(st, x.key)) { const n = S.nomeFigure(figOff(x.key, v), o.lingua); if (n) return n; } return o.lingua === 'en' ? (SRV_EN[x.key] || x.label) : x.label; };
     // un servizio è incluso per una villa se "Includi tutti", oppure con "Predefinito" se la scheda villa lo ha tra i servizi compresi nel prezzo
     // compreso nel prezzo della villa: a carico di Esmeralda (già nelle spese servizi del listino) o del proprietario (scheda villa)
@@ -185,7 +186,7 @@
     const prezzato = x => typeof x.eur === 'number' && x.eur > 0;
     // il cliente "ha" il servizio in questa villa: se non è spuntato nell'offerta, mai (tolto dall'offerta);
     // se è spuntato: Includi tutti → sì; A parte tutti → se ha un prezzo; Predefinito → se la scheda lo comprende o se ha un prezzo
-    const haServ = (v, k) => { const d = srvDi(k); if (!d.on) return d.escl && villaComprende(v, k);
+    const haServ = (v, k) => { const d = srvDi(k); if (!d.on) return !S.isVoceKey(k) && (villaComprende(v, k) || (!!v && (v.serviziInclusi || []).includes(k) && parteCoperta(v, k)));
       if (inclusoPer(v, k)) return true; const pr = prezzoSrv(v, k); if (!(typeof pr === 'number' && pr > 0)) return false;
       return quotaOff(k) !== 'separato'; };
     // il servizio è nell'offerta per questa villa (compreso, nel totale unico o voce separata): va nella prenotazione
@@ -204,7 +205,7 @@
     const testiEscl = k => { const l = S.inclusioniDi(st).filter(i => i.servizio === k).map(i => (o.lingua === 'en' ? i.en : i.it) || i.it || i.en).filter(Boolean); const x = srvList().find(z => z.key === k); return l.length ? l : [x ? x.label : k]; };
     const txtSrv = (k, v) => srvDi(k).on ? testiSrv(k, v) : testiEscl(k);
     // testo sotto la villa: con le ore offerte, se il servizio è a ore
-    const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', ') || (daScheda(v, k) ? testiEscl(k).join(', ') : ''), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) ? h : `${t} (${h})`; };
+    const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', ') || (daScheda(v, k) ? testiEscl(k).join(', ') : ''), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) || (x && t === x.label) ? h : `${t} (${h})`; };
     const esclK = () => srvList().filter(x => srvDi(x.key).escl).map(x => x.key);
     const esclPer = (v, k) => srvDi(k).escl && !villaComprende(v, k);
     const esclTutte = () => { const vv = scelte(); return esclK().filter(k => vv.length ? vv.every(v => esclPer(v, k)) : true); };
