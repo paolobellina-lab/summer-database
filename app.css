@@ -1601,3 +1601,4 @@ html { overflow-x: clip; }
 .off-nincl { color: #b3261e; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .per-chip.per-escl { color: #b3261e; }
 #off-srv tr.off td:first-child, #off-srv tr.escl td:first-child { white-space: nowrap; }
+.off-ri-l.off-incv, .off-ri-l.off-incv b { color: #b3261e; }

@@ -92,9 +92,9 @@
       return { on, escl, modo, quota: x.quota === 'separato' || x.quota === 'totale' ? x.quota : null, prezzo: x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? String(x.prezzo) : '' }; };
     // prezzo di un servizio per una villa: quello scritto qui nell'offerta (uguale per tutte), altrimenti quello della scheda villa, altrimenti Impostazioni
     // prezzo "di base" (senza modifiche nell'offerta): scheda villa, altrimenti Impostazioni; se settimanale, sulle settimane del periodo
-    const prezzoSrvBase = (v, k) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
+    const prezzoSrvBase = (v, k, pieno) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
       // "A carico cliente" scelto a mano: il cliente paga il 100%, anche se la scheda villa lo comprende (tutto o in parte)
-      const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: srvDi(k).modo === 'parte' };
+      const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: pieno || srvDi(k).modo === 'parte' };
       const pv = (v && v.prezziServizi || {})[k]; if (typeof pv === 'number') return S.srvPrezzo(st, k, pv, notti, tempo); const d = (st.prezziServizi || {})[k] || {};
       return S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, notti, Object.assign({ villa: v, ospiti: ospK(k), over: o.srvOre[k] }, tempo)); };
     // servizi a ore: giorni della settimana in cui c'è il servizio (o.srvOre[k]._gg = [0..6], 0 = domenica; mancante = tutti) → giorni del soggiorno che cadono in quei giorni
@@ -454,12 +454,17 @@
       return `<tr class="off-ore-r"><td colspan="3"><div class="off-ore"><div class="off-ore-h"><span class="note">${nota}</span>${osp ? ospIn(k) : ''}${tempo}</div>
         ${pers ? S.figureDi(st, k).map(f => { const z = ov[f.id] || {};
         return `<div class="off-ore-f"><b>${esc(f.it)}</b><small class="note">${f.da > 1 ? 'da ' + f.da + ' ' + cosa : 'sempre'}</small><span><input data-ofv="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(z.vendita != null ? String(z.vendita) : '')}" placeholder="${esc(f2(f.vendita))}"> ${S.isGiorn(st, k) ? S.lblPrezzo(st, k) : '€/h'}</span>${S.isGiorn(st, k) ? '' : `<span><input data-ofo="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(z.ore != null ? String(z.ore) : '')}" placeholder="${esc(f2(f.ore))}"> ${hl}</span>`}</div>`; }).join('') : ''}</div></td></tr>`; };
+    // riepilogo interno: valore pieno del servizio e parte compresa dalla scheda villa (proprietario), da mostrare in negativo
+    const pienoSrv = (v, k) => { const x = (o.srv[k] || {}).prezzo; if (x !== undefined && String(x).trim() !== '') return S.parseMoney(x); return prezzoSrvBase(v, k, true); };
+    const quotaVilla = (v, k) => { if (!v || !(v.serviziInclusi || []).includes(k) || srvDi(k).modo !== 'pred') return 0; const pn = pienoSrv(v, k); if (typeof pn !== 'number' || pn <= 0) return 0;
+      if (!S.inclParte(v, k)) return pn; const pr = prezzoSrv(v, k); return Math.max(0, pn - (typeof pr === 'number' ? pr : 0)); };
+    const incVillaHtml = (v, k, label) => { const qv = quotaVilla(v, k); if (!qv) return ''; return `${label ? `<div class="off-ri-l"><span>${esc(label)}</span><b>${esc(S.money(pienoSrv(v, k)))}</b></div>` : ''}<div class="off-ri-l off-incv"><span>incluso villa</span><b>− ${esc(S.money(qv))}</b></div>`; };
     const drawRiep = () => {
       const vv = scelte();
       $('#off-riep').innerHTML = vv.length ? vv.map(v => ogniP(pi => { const pr = prezzoDi(v), et = extraTot(v), inc = srvInclVilla(v), ag = srvAparte(v), li = listinoOf(v);
         const affIn = `<input class="off-rp" data-rp="${esc(v.id)}" inputmode="numeric" value="${esc(o.prezzi[v.id] !== undefined ? o.prezzi[v.id] : typeof li === 'number' ? String(li) : '')}" placeholder="su richiesta">${typeof li === 'number' && pr !== null && pr !== li ? `<small class="note off-mod">listino ${esc(S.money(li))}</small>` : ''}`;
         const rsIn = x => { const b0 = prezzoSrvBase(v, x.key), cur = (o.srvVilla[v.id] || {})[x.key]; const val0 = cur !== undefined ? cur : typeof x.eur === 'number' ? String(x.eur) : '';
-          return `<label class="off-rs-l"><span>${esc(x.label)}${S.inclParte(v, x.key) ? ` <small class="note" title="${esc(parteTxt(v, x.key))}">· in parte proprietario</small>` : ''}</span><input class="off-rs" data-rs="${esc(v.id)}|${esc(x.key)}" inputmode="numeric" value="${esc(val0)}" placeholder="—">${typeof b0 === 'number' && typeof x.eur === 'number' && x.eur !== b0 ? `<small class="note off-mod">scheda ${esc(S.money(b0))}</small>` : ''}</label>`; };
+          return incVillaHtml(v, x.key, x.label) + `<label class="off-rs-l"><span>${esc(quotaVilla(v, x.key) ? 'Da pagare' : x.label)}${S.inclParte(v, x.key) ? ` <small class="note" title="${esc(parteTxt(v, x.key))}">· in parte proprietario</small>` : ''}</span><input class="off-rs" data-rs="${esc(v.id)}|${esc(x.key)}" inputmode="numeric" value="${esc(val0)}" placeholder="—">${typeof b0 === 'number' && typeof x.eur === 'number' && x.eur !== b0 ? `<small class="note off-mod">scheda ${esc(S.money(b0))}</small>` : ''}</label>`; };
         const tag = k => { const c = S.caricoDef(st, v, k, o.tariff); return c === 'proprietario' ? ' <small class="note">· proprietario</small>' : c === 'esmeralda' ? ' <small class="note">· omaggio</small>' : ''; };
         // listino: i servizi che di norma (Impostazioni, scheda villa) sono già compresi in questo periodo; barrati se tolti o messi a parte in questa offerta
         const isDef = k => S.predefSet(st, k) && S.predefSet(st, k, o.tariff) && inclVilla(v, k);
@@ -468,7 +473,7 @@
         // servizi inclusi: di norma non compresi, in questa offerta nel totale unico (omaggi: valore non sommato; del cliente: prezzo sommato e modificabile)
         const sep = ag.filter(x => quotaOff(x.key) === 'separato'), agTot = ag.filter(x => quotaOff(x.key) !== 'separato');
         const omg = inc.filter(x => !isDef(x.key)).map(x => ({ x, eur: prezzoSrv(v, x.key) }));
-        const incIn = omg.length || agTot.length ? omg.map(y => `<div class="off-ri-l"><span>${esc(y.x.label)}${tag(y.x.key)}</span><b>${typeof y.eur === 'number' ? esc(S.money(y.eur)) : '—'}</b></div>`).join('')
+        const incIn = omg.length || agTot.length ? omg.map(y => quotaVilla(v, y.x.key) ? incVillaHtml(v, y.x.key, y.x.label) : `<div class="off-ri-l"><span>${esc(y.x.label)}${tag(y.x.key)}</span><b>${typeof y.eur === 'number' ? esc(S.money(y.eur)) : '—'}</b></div>`).join('')
           + (omg.length && omg.some(y => typeof y.eur === 'number') ? `<small class="note">omaggi non sommati</small>` : '') + agTot.map(rsIn).join('') : '<span class="note">—</span>';
         const srvIn = sep.length ? sep.map(rsIn).join('') : '<span class="note">—</span>';
         const pp = perOf(v), s2 = stato(v), pTag = nP() > 1 ? `<small class="off-riep-p">Periodo ${pi + 1}${pp ? ' · ' + esc(S.dm(pp.from) + ' → ' + S.dm(pp.to)) : ''}${s2 !== 'libera' ? ` · <b class="st-${s2}">${s2 === 'occupata' ? 'occupata, non va nella mail' : 'ND'}</b>` : ''}</small>` : '';
