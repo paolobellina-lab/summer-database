@@ -371,7 +371,15 @@
         nv.innerHTML = (i ? `<button type="button" class="btn" data-phi="${i - 1}">‹ Indietro</button>` : '<span></span>') + (i < 4 ? `<button type="button" class="btn primary" data-phi="${i + 1}">Avanti: ${tabs[i + 1]} ›</button>` : '');
         panes[i].appendChild(nv); if (scroll) { const pg = ed.closest('.page'); if (pg && window.matchMedia('(max-width: 700px)').matches) pg.scrollTop = Math.max(0, tb.offsetTop - 8); } };
       ed.addEventListener('click', e => { const b = e.target.closest('[data-phi]'); if (!b || !ed.contains(b)) return; vai(Number(b.dataset.phi), true); saveUI(); });
-      vai(Math.min(4, Math.max(0, Number(o.phTab) || 0)), false); })();
+      vai(Math.min(4, Math.max(0, Number(o.phTab) || 0)), false);
+      // freccia in alto a destra di ogni riquadro di sinistra per compattarlo (resta solo il titolo); scelta in o.compatti
+      const cmp = () => (Array.isArray(o.compatti) ? o.compatti : []);
+      secs.forEach((x, i) => { x.classList.add('off-cmpable'); x.classList.toggle('off-cmp', cmp().includes(i));
+        const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'off-cmp-btn'; bt.dataset.cmp = i;
+        const tit = () => { bt.title = x.classList.contains('off-cmp') ? 'Espandi' : 'Compatta'; bt.setAttribute('aria-expanded', String(!x.classList.contains('off-cmp'))); }; tit();
+        bt.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 10l4.5-4.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        bt.onclick = () => { const on = x.classList.toggle('off-cmp'); o.compatti = on ? cmp().concat([i]) : cmp().filter(z => z !== i); tit(); saveUI(); };
+        x.prepend(bt); }); })();
 
     // periodi della tariffa (date del giorno di cambio predefinito)
     const iso = t => new Date(t).toISOString().slice(0, 10);

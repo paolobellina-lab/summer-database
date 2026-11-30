@@ -1635,3 +1635,14 @@ html { overflow-x: clip; }
 .v-cont-t input:not([type=checkbox]), .v-cont-t select { width: 100%; min-width: 110px; text-align: left; }
 .v-cont-ad { display: inline-flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg); white-space: nowrap; cursor: pointer; }
 .pr-aggw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 2px; font-size: 12.5px; color: var(--muted); }
+/* Offerte: riquadri di sinistra compattabili con la freccia in alto a destra */
+#off-editor section.off-cmpable { position: relative; }
+.off-cmp-btn { position: absolute; top: 12px; right: 12px; z-index: 2; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); cursor: pointer; padding: 0; }
+.off-cmp-btn:hover { color: var(--fg); border-color: var(--fg); }
+.off-cmp-btn svg { transition: transform .15s; }
+#off-editor section.off-cmp .off-cmp-btn svg { transform: rotate(180deg); }
+@media (min-width: 701px) {
+  #off-editor section.off-cmp > *:not(h2):not(.off-cmp-btn) { display: none !important; }
+  #off-editor section.off-cmp > h2 { margin-bottom: 0; padding-right: 40px; }
+}
+@media (max-width: 700px) { .off-cmp-btn { display: none; } }
