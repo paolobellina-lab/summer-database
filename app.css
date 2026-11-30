@@ -1614,8 +1614,11 @@ html { overflow-x: clip; }
 @media (min-width: 1360px) {
   .wrap.off-page { max-width: 1640px; }
   #off-editor:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 37%); gap: 22px; align-items: start; }
-  #off-editor > .off-right { position: sticky; top: 0; max-height: calc(100vh - var(--top-h) - 40px); overflow: auto; border-radius: 14px; }
-  .off-right .off-prev { max-height: none; }
+  /* riquadro di destra fermo: titolo, scelte e pulsanti sempre in vista, scorre solo l'anteprima della mail */
+  #off-editor > .off-right { position: sticky; top: 0; height: calc(100vh - var(--top-h) - 40px); overflow: hidden; border-radius: 14px; }
+  .off-right .off-invio { height: 100%; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }
+  .off-right .off-invio > * { flex: none; }
+  .off-right .off-invio > #off-anteprima { flex: 1 1 auto; min-height: 160px; max-height: none; overflow: auto; }
 }
 @media (max-width: 700px) {
   .off-ph-tabs { display: flex; position: sticky; top: -20px; z-index: 20; background: var(--bg); overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 8px 2px; margin: -8px 0 0; border-bottom: 1px solid var(--line); }
