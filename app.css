@@ -1616,9 +1616,11 @@ html { overflow-x: clip; }
   #off-editor:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 37%); gap: 22px; align-items: start; }
   /* riquadro di destra fermo: titolo, scelte e pulsanti sempre in vista, scorre solo l'anteprima della mail */
   #off-editor > .off-right { position: sticky; top: 0; height: calc(100vh - var(--top-h) - 40px); overflow: hidden; border-radius: 14px; }
-  .off-right .off-invio { height: 100%; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; }
+  /* titolo fermo in cima; sotto scorre tutto il riquadro (anteprima, scelte e pulsanti) */
+  .off-right .off-invio { height: 100%; box-sizing: border-box; overflow: auto; padding-top: 0; }
   .off-right .off-invio > * { flex: none; }
-  .off-right .off-invio > #off-anteprima { flex: 1 1 auto; min-height: 160px; max-height: none; overflow: auto; }
+  .off-right .off-invio > h2 { position: sticky; top: 0; z-index: 3; background: var(--surface); margin: 0; padding: 16px 0 10px; border-bottom: 1px solid var(--line); }
+  .off-right .off-invio > #off-anteprima { max-height: none; overflow: visible; }
 }
 @media (max-width: 700px) {
   .off-ph-tabs { display: flex; position: sticky; top: -20px; z-index: 20; background: var(--bg); overflow-x: auto; scrollbar-width: none; gap: 4px; padding: 8px 2px; margin: -8px 0 0; border-bottom: 1px solid var(--line); }
