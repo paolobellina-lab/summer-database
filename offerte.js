@@ -379,7 +379,12 @@
         const tit = () => { bt.title = x.classList.contains('off-cmp') ? 'Espandi' : 'Compatta'; bt.setAttribute('aria-expanded', String(!x.classList.contains('off-cmp'))); }; tit();
         bt.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 10l4.5-4.5 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
         bt.onclick = () => { const on = x.classList.toggle('off-cmp'); o.compatti = on ? cmp().concat([i]) : cmp().filter(z => z !== i); tit(); saveUI(); };
-        x.prepend(bt); }); })();
+        x.prepend(bt); });
+      // da pc il riquadro di destra finisce sempre dentro lo schermo, anche con la pagina tutta in alto
+      const pg = ed.closest('.page') || window, mq = window.matchMedia('(min-width: 1360px)');
+      const fit = () => { if (!right.isConnected) { pg.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); return; }
+        if (!mq.matches) { right.style.height = ''; return; } const t = right.getBoundingClientRect().top; right.style.height = Math.max(320, Math.round(window.innerHeight - Math.max(t, 0) - 20)) + 'px'; };
+      pg.addEventListener('scroll', fit, { passive: true }); window.addEventListener('resize', fit); requestAnimationFrame(fit); })();
 
     // periodi della tariffa (date del giorno di cambio predefinito)
     const iso = t => new Date(t).toISOString().slice(0, 10);
