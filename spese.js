@@ -92,11 +92,23 @@
     if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
     const n = Number(t); return isFinite(n) ? n : null; };
   const fmtU = n => n === null || n === undefined ? '' : String(Math.round(n * 1000) / 1000).replace('.', ',');
-  const utCalc = (b, st) => { const u = (b && b.utenze) || {}, td = (st && st.tariffeUtenze) || {}; let tot = 0, ok = false;
-    const righe = UTENZE.map(([k, l, un]) => { const r = u[k] || {}, i0 = numU(r.in), o0 = numU(r.out), t0 = numU(r.tariffa) !== null ? numU(r.tariffa) : numU(td[k]);
-      const cons = i0 !== null && o0 !== null ? o0 - i0 : null, imp = cons !== null && t0 !== null ? Math.round(cons * t0 * 100) / 100 : null; if (imp !== null) { tot += imp; ok = true; }
-      return { k, l, un, i0, o0, t0, tPred: numU(r.tariffa) === null && numU(td[k]) !== null, cons, imp }; });
-    return { righe, tot: ok ? Math.round(tot * 100) / 100 : null }; };
+  // contatori della villa (villas.contatori = [{ id, nome, tipo, numero, addebita }]); senza contatori i tre di sempre (acqua, gas, luce), addebitati
+  // le letture stanno in bookings.utenze[id del contatore] (per i tre di sempre: acqua|gas|luce, come prima)
+  const TIPI_UT = { acqua: ['Acqua', 'm³'], gas: ['Gas', 'm³'], luce: ['Elettricità', 'kWh'] };
+  const contatoriDi = (villaId, u) => { const v = CTX && villaId ? CTX.data().villas.find(z => z.id === villaId) : null, l = v && Array.isArray(v.contatori) ? v.contatori.filter(c => c && c.id) : [];
+    if (!l.length) return UTENZE.map(([k, n]) => ({ k, tipo: k, nome: n, numero: '', addebita: true }));
+    const out = l.map(c => { const t = TIPI_UT[c.tipo] ? c.tipo : 'luce'; return { k: c.id, tipo: t, nome: String(c.nome || '').trim() || TIPI_UT[t][0], numero: String(c.numero || '').trim(), addebita: c.addebita !== false }; });
+    // letture scritte prima dei contatori (acqua|gas|luce): restano visibili e addebitate
+    UTENZE.forEach(([k, n]) => { const r = (u || {})[k]; if (r && (numU(r.in) !== null || numU(r.out) !== null) && !out.some(c => c.k === k)) out.push({ k, tipo: k, nome: n, numero: '', addebita: true }); });
+    return out; };
+  const utRighe = (b, st) => { const u = (b && b.utenze) || {}, td = (st && st.tariffeUtenze) || {};
+    return contatoriDi(b && b.villaId, u).map(c => { const r = u[c.k] || {}, i0 = numU(r.in), o0 = numU(r.out), t0 = numU(r.tariffa) !== null ? numU(r.tariffa) : numU(td[c.tipo]);
+      const cons = i0 !== null && o0 !== null ? o0 - i0 : null, imp = cons !== null && t0 !== null ? Math.round(cons * t0 * 100) / 100 : null;
+      return { k: c.k, l: c.nome, nome: c.nome, numero: c.numero, tipo: c.tipo, addebita: c.addebita, un: TIPI_UT[c.tipo][1], i0, o0, t0, tPred: numU(r.tariffa) === null && numU(td[c.tipo]) !== null, cons, imp }; }); };
+  // tot = da far pagare al cliente (contatori addebitati); interno = consumi dei contatori non addebitati (solo da vedere)
+  const utCalc = (b, st) => { const righe = utRighe(b, st); let tot = 0, ok = false, int = 0, okI = false;
+    righe.forEach(r => { if (r.imp === null) return; if (r.addebita) { tot += r.imp; ok = true; } else { int += r.imp; okI = true; } });
+    return { righe, tot: ok ? Math.round(tot * 100) / 100 : null, interno: okI ? Math.round(int * 100) / 100 : null }; };
   // servizio "Utenze" della prenotazione: spuntato come incluso nel prezzo = i consumi non si fanno pagare;
   // a parte o non spuntato = il totale delle utenze va nelle spese aggiuntive da addebitare al cliente
   const utSrv = () => (CATS.servizi || []).find(z => z.key === 'utenze' || String(z.label || '').trim().toLowerCase() === 'utenze') || null;
@@ -129,6 +141,28 @@
   // nota della riga "Totale da addebitare al cliente": la cifra si trattiene sul deposito
   const notaAdd = (dep, agg, euro) => { if (!dep) return 'nessun deposito di sicurezza: da far pagare al cliente'; const sd = sulDeposito(dep, agg);
     return sd.oltre ? `da trattenere sul deposito (${euro(sd.tr)}, tutto il deposito) + ${euro(sd.oltre)} da addebitare al cliente (nota "Addebito cliente")` : `da trattenere sul deposito: restituire ${euro(sd.resta)} dei ${euro(Number(dep))} ricevuti`; };
+  // Word per il cliente con il riepilogo delle spese aggiuntive (niente scontrini né dati interni), in italiano o in inglese
+  const wordAgg = async (x, lang) => { const X = window.SDBExport, b = x.b || {}, en = lang === 'en';
+    const T = en ? { tit: 'Additional expenses', villa: 'Villa', cli: 'Guest', date: 'Stay', data: 'Date', descr: 'Description', imp: 'Amount', tot: 'Total additional expenses', ut: 'Utilities (consumption)', dep: 'Security deposit', depR: 'Security deposit received', depT: 'Withheld from the deposit', depRest: 'Deposit returned', depDa: 'Deposit to be returned', apar: 'Amount to be paid', pag: 'Already paid', saldo: 'Balance to be paid', nessuna: 'No additional expenses.', nota: 'Additional expenses requested during the stay.', notti: 'nights' }
+      : { tit: 'Spese aggiuntive', villa: 'Villa', cli: 'Cliente', date: 'Soggiorno', data: 'Data', descr: 'Descrizione', imp: 'Importo', tot: 'Totale spese aggiuntive', ut: 'Utenze (consumi)', dep: 'Deposito di sicurezza', depR: 'Deposito di sicurezza ricevuto', depT: 'Trattenuto dal deposito', depRest: 'Deposito restituito', depDa: 'Deposito da restituire', apar: 'Importo da pagare', pag: 'Già pagato', saldo: 'Resta da pagare', nessuna: 'Nessuna spesa aggiuntiva.', nota: 'Spese aggiuntive richieste durante il soggiorno.', notti: 'notti' };
+    const fm = new Intl.NumberFormat(en ? 'en-GB' : 'it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2, minimumFractionDigits: 0 }), E = n => fm.format(Number(n) || 0);
+    const dt = s => s ? daIso(s).toLocaleDateString(en ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const villa = CTX.data().villas.find(z => z.id === x.villaId) || {}, l = x.spese.filter(isAgg).slice().sort((a, c) => String(a.data || '').localeCompare(String(c.data || '')));
+    const righe = l.map(z => [dt(z.data), String(z.motivo || '').trim() ? `${z.categoria || ''} · ${String(z.motivo).trim()}`.replace(/^ · /, '') : (z.categoria || ''), E(z.importo)]);
+    const ut = utDa(b); if (ut) { const r = utRighe(b, CTX.data().settings).filter(z => z.addebita && z.imp !== null).map(z => `${z.nome}: ${fmtU(z.cons)} ${z.un} × ${new Intl.NumberFormat(en ? 'en-GB' : 'it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(z.t0)}`); righe.push(['', T.ut + (r.length ? '\n' + r.join('\n') : ''), E(ut)]); }
+    const agg = sommaAgg(x.spese) + ut, dep = typeof b.deposito === 'number' ? b.deposito : null, rest = sommaRest(x.spese), chiuso = haRest(x.spese), addC = sommaAddC(x.spese);
+    const B = []; try { const r = await fetch('icons/logo-240.png'); B.push({ logo: { bytes: new Uint8Array(await r.arrayBuffer()), ext: 'png', w: 240, h: 240, width: 1300 } }); } catch (_) {}
+    const nn = b.from && b.to ? Math.round((daIso(b.to) - daIso(b.from)) / 864e5) : null;
+    B.push({ p: T.tit.toUpperCase(), center: true, bold: true, color: 'B29362', after: 200 },
+      { kv: [[T.villa, villa.name || ''], [T.cli, b.cliente || (x.old && x.old.cliente) || ''], [T.date, b.from ? `${dt(b.from)} → ${dt(b.to)}${nn ? ` (${nn} ${T.notti})` : ''}` : '']] });
+    if (righe.length) { B.push({ p: T.nota, small: true }); B.push({ table: { head: [T.data, T.descr, T.imp], rows: righe, widths: [1700, 6138, 1800], right: [2], total: ['', T.tot, E(agg)] } }); } else B.push({ p: T.nessuna });
+    const kv = []; if (dep) { const sd = sulDeposito(dep, agg); kv.push([T.depR, E(dep)]);
+      if (chiuso) { kv.push([T.depT, E(dep - rest)], [T.depRest, E(rest)]); } else kv.push([T.depT, E(sd.tr)], [T.depDa, E(sd.resta)]);
+      const oltre = chiuso ? Math.max(0, agg - (dep - rest)) : sd.oltre; if (oltre > 0.5) { kv.push([T.apar, E(oltre)]); if (addC) kv.push([T.pag, E(addC)], [T.saldo, E(Math.max(0, oltre - addC))]); }
+    } else if (agg) { kv.push([T.apar, E(agg)]); if (addC) kv.push([T.pag, E(addC)], [T.saldo, E(Math.max(0, agg - addC))]); }
+    if (kv.length) { B.push({ h2: dep ? T.dep : T.apar }, { kv }); }
+    B.push({ p: 'Esmeralda Luxury Villas', bold: true, after: 0 });
+    X.scarica(X.nomeFile(`${T.tit} ${villa.name || ''} ${b.cliente || ''} ${b.from || ''}`) + '.docx', new Blob([X.docx(B)], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })); };
   // dentro le spese non aggiuntive: quelle legate a un servizio offerto e le altre spese della prenotazione (es. manutenzione)
   // spesa di un servizio che la prenotazione ha "a carico del proprietario": va nelle spese a carico del proprietario
   const srvProp = s => { const sv = srvDiSpesa(s), bk = sv ? bkDi(s) : null; return !!(sv && bk && CTX && CTX.hasSrv(bk, sv.key) && CTX.srvDet && CTX.srvDet(bk, sv.key).carico === 'proprietario'); };
@@ -331,7 +365,9 @@
         <h3>Nuova spesa</h3>
         <section class="dsec sec-date"><h4>Villa e prenotazione</h4>
           <label class="field"><span>Villa</span><select id="nw-villa">${ville().map(v => `<option value="${esc(v.id)}" ${v.id === villa0 ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-          <label class="field"><span>Prenotazione</span><select id="nw-pren">${prenOpts(villa0, pren0 || '')}</select></label></section>
+          <div class="row"><label class="field"><span>Cliente</span><select id="nw-cli"></select></label>
+          <label class="field"><span>Periodo</span><select id="nw-per"></select></label></div>
+          <select id="nw-pren" hidden aria-hidden="true">${prenOpts(villa0, pren0 || '')}</select></section>
         <section class="dsec sec-cli"><h4>Importo e data</h4>
           <div class="row"><label class="field"><span>Importo €</span><input id="nw-imp" inputmode="decimal" required placeholder="0,00"></label>
           <label class="field"><span>Data</span><input type="date" id="nw-data" value="${isoLocale(new Date())}" required></label></div></section>
@@ -346,7 +382,18 @@
           <p class="note">Altri allegati, anche PDF, si aggiungono dopo con il pulsante Allegati.</p></section>
         <div id="nw-msg"></div>
         <div class="foot"><button type="button" class="btn" id="nw-cancel">Annulla</button><button type="submit" class="btn primary" id="nw-save">Salva</button></div></form>`;
-      $('#nw-villa').addEventListener('change', e => { $('#nw-pren').innerHTML = prenOpts(e.target.value, ''); nwMenu(); });
+      // Cliente e Periodo separati (la prenotazione scelta resta in #nw-pren): il cliente filtra i periodi (uno solo = scelto da solo), il periodo sceglie il cliente
+      const cliK = b => String((b.cliente || '').trim() || 'Senza nome').toLowerCase();
+      const bkV = () => bookings.filter(x => x.villaId === $('#nw-villa').value && !x._nd).sort((x, y) => String(y.from).localeCompare(String(x.from)));
+      const drawCP = (cli, pid) => { const l = bkV(), cl = []; l.forEach(b => { if (!cl.some(c => c[0] === cliK(b))) cl.push([cliK(b), (b.cliente || '').trim() || 'Senza nome']); }); cl.sort((a, b) => a[1].localeCompare(b[1], 'it'));
+        $('#nw-cli').innerHTML = `<option value="">Spesa generale della villa</option>` + cl.map(([k, n]) => `<option value="${esc(k)}" ${k === cli ? 'selected' : ''}>${esc(n)}</option>`).join('');
+        const per = cli ? l.filter(b => cliK(b) === cli) : []; if (cli && per.length === 1) pid = per[0].id;
+        $('#nw-per').innerHTML = !cli ? '<option value="">—</option>' : (per.length > 1 && !per.some(b => b.id === pid) ? '<option value="">Scegli il periodo…</option>' : '') + per.map(b => `<option value="${esc(b.id)}" ${b.id === pid ? 'selected' : ''}>${dataBreve(b.from)} → ${dataBreve(b.to)}</option>`).join('');
+        $('#nw-per').disabled = !cli; $('#nw-pren').value = cli && per.some(b => b.id === pid) ? pid : ''; };
+      { const b0 = pren0 ? bookings.find(x => x.id === pren0) : null; drawCP(b0 ? cliK(b0) : '', b0 ? b0.id : ''); }
+      $('#nw-cli').addEventListener('change', e => { drawCP(e.target.value, ''); nwMenu(); });
+      $('#nw-per').addEventListener('change', e => { const b = bookings.find(x => x.id === e.target.value); drawCP(b ? cliK(b) : $('#nw-cli').value, e.target.value); nwMenu(); });
+      $('#nw-villa').addEventListener('change', e => { $('#nw-pren').innerHTML = prenOpts(e.target.value, ''); drawCP('', ''); nwMenu(); });
       const nwBk = () => { const pv = $('#nw-pren').value; return pv ? bookings.find(x => x.id === pv) : null; };
       const nwInfo = () => catInfo('#nw-cat', '#nw-tipo', nwBk());
       const nwMenu = () => { const c = catLetta($('#nw-cat').value); $('#nw-cat').innerHTML = catOpts(esc, c, nwBk()); nwInfo(); };
@@ -359,6 +406,7 @@
         const importo = parseImporto($('#nw-imp').value);
         if (!(importo > 0)) { $('#nw-msg').innerHTML = '<div class="warn err">Importo non valido.</div>'; return; }
         if (!pagLetto('nw')) { $('#nw-msg').innerHTML = '<div class="warn err">Scegli il metodo di pagamento: contanti, carta o bonifico.</div>'; return; }
+        if ($('#nw-cli').value && !$('#nw-pren').value) { $('#nw-msg').innerHTML = '<div class="warn err">Scegli il periodo del cliente (o "Spesa generale della villa").</div>'; return; }
         const pv = $('#nw-pren').value; const bk = pv ? bookings.find(x => x.id === pv) : null;
         const dati = { villaId: $('#nw-villa').value, prenotazioneId: bk ? bk.id : null, prenotazione: bk ? { cliente: (bk.cliente || '').trim() || 'Prenotazione senza nome', from: bk.from, to: bk.to } : null, data: $('#nw-data').value, importo, motivo: $('#nw-mot').value.trim(), pagamento: pagLetto('nw'), contantiDi: chiLetto('nw') && chiLetto('nw') !== String(store.user || '').toLowerCase() ? chiLetto('nw') : null }; Object.assign(dati, catSalva($('#nw-cat').value, bk));
         $('#nw-save').disabled = true;
@@ -881,7 +929,8 @@
               r2('<b>Totale da addebitare al cliente</b>', notaAdd(dep, aggReal, euro), `<b>${euro(aggReal)}</b>`, 'tot')
               + (oltreC || nAddC ? r2('Addebitato al cliente', nAddC ? `${nAddC} ${nAddC === 1 ? 'nota' : 'note'} "Addebito cliente" (oltre il deposito)` : 'nessuna nota "Addebito cliente"', euro(addC)) : '')
               + (haDep ? r2('Deposito di sicurezza trattenuto', depChiuso ? `ricevuto ${dep == null ? '—' : euro(dep)} − restituito ${euro(rest)}` : `ricevuto ${dep == null ? '—' : euro(dep)}: si conta dopo la nota "Restituzione deposito"`, depChiuso ? euro(tratt) : '—', depChiuso && tratt < 0 ? 'neg' : '') : '')
-              + (oltreC || nAddC ? (oltreC - addC > 0 ? r2('Ancora da addebitare', 'registralo con la nota "Addebito cliente"', euro(oltreC - addC), 'neg') : '') : ''))}</div>`;
+              + (oltreC || nAddC ? (oltreC - addC > 0 ? r2('Ancora da addebitare', 'registralo con la nota "Addebito cliente"', euro(oltreC - addC), 'neg') : '') : ''))}
+            ${x.b ? `<p class="pr-aggw no-print"><span>Riepilogo per il cliente (Word, senza scontrini):</span><button class="btn small" type="button" data-aggw="it">Italiano</button><button class="btn small" type="button" data-aggw="en">English</button></p>` : ''}</div>`;
           chkHtml = `<div class="pr-quad">${q1}<div class="pr-col">${q6}${q2}${q5}</div>${q3}${q4}</div>`; // riga 1: Riepilogo | Affitto + a carico del proprietario; riga 2: Spese offerte | Spese aggiuntive (stesso lato superiore)
         } else {
           chkHtml = `<div class="card pr-chk"><h2>Previsto e reale</h2>
@@ -927,9 +976,9 @@
               const cel = (k, f, v0, ph) => ed ? `<input class="ut-in" data-ut="${k}|${f}" inputmode="decimal" value="${esc(fmtU(v0))}"${ph ? ` placeholder="${esc(ph)}"` : ''}>` : esc(fmtU(v0) || '—');
               return `<div class="card pr-ut"><h2>Utenze</h2><p class="note">Letture dei contatori all'arrivo e all'uscita: il consumo × la tariffa dà quanto far pagare al cliente.</p>
                 <div class="tbl-wrap"><table class="prices ut-t"><thead><tr><th></th><th class="r">Check-in</th><th class="r">Check-out</th><th class="r">Consumo</th><th class="r">€ / unità</th><th class="r">Importo</th></tr></thead><tbody>
-                ${uc.righe.map(r => `<tr data-utr="${r.k}"><td><b>${esc(r.l)}</b> <small class="note">${esc(r.un)}</small></td><td class="r">${cel(r.k, 'in', r.i0)}</td><td class="r">${cel(r.k, 'out', r.o0)}</td>
+                ${uc.righe.map(r => `<tr data-utr="${esc(r.k)}"${r.addebita ? '' : ' class="ut-int"'}><td><b>${esc(r.l)}</b> <small class="note">${esc(r.un)}${r.numero ? ' · n. ' + esc(r.numero) : ''}${r.addebita ? '' : ' · costo interno'}</small></td><td class="r">${cel(r.k, 'in', r.i0)}</td><td class="r">${cel(r.k, 'out', r.o0)}</td>
                   <td class="r" data-utc>${r.cons === null ? '—' : esc(fmtU(r.cons)) + ' ' + esc(r.un)}</td><td class="r">${cel(r.k, 'tariffa', r.tPred ? null : r.t0, r.tPred ? fmtU(r.t0) : '')}</td><td class="r" data-uti>${r.imp === null ? '—' : esc(euro(r.imp))}</td></tr>`).join('')}
-                </tbody><tfoot><tr><td colspan="5"><b>Totale utenze da far pagare</b></td><td class="r"><b id="ut-tot">${uc.tot === null ? '—' : esc(euro(uc.tot))}</b></td></tr></tfoot></table></div>
+                </tbody><tfoot><tr><td colspan="5"><b>Totale utenze da far pagare</b></td><td class="r"><b id="ut-tot">${uc.tot === null ? '—' : esc(euro(uc.tot))}</b></td></tr>${uc.righe.some(r => !r.addebita) ? `<tr class="ut-int"><td colspan="5">Costo interno <small class="note">contatori non addebitati al cliente</small></td><td class="r" id="ut-int">${uc.interno === null ? '—' : esc(euro(uc.interno))}</td></tr>` : ''}</tfoot></table></div>
                 ${ed ? `<p class="note no-print" style="margin:6px 0 0"><span id="ut-stato">Si salva da solo quando esci dalla tabella.</span> <span id="ut-msg"></span></p>` : ''}
                 <p class="note">${utIncluse(x.b) ? '<b>Utenze incluse nel prezzo</b> (servizio Utenze spuntato come incluso): i consumi non si fanno pagare.' : '<b>Il totale è una spesa aggiuntiva</b> (servizio Utenze a parte o non spuntato): conta nelle spese totali e nel totale da addebitare al cliente; trattienilo dal deposito o registra una nota "Addebito cliente".'}</p></div>`; })() : ''}
           </div>
@@ -994,15 +1043,15 @@
       const utIns = $$('.ut-in', root);
       if (utIns.length && x.b) { const st0 = ctx.data().settings || {};
         const leggi = () => { const u = {}; utIns.forEach(i => { const [k, f] = i.dataset.ut.split('|'); u[k] = u[k] || {}; u[k][f] = numU(i.value); }); return u; };
-        const ricalc = () => { const uc = utCalc({ utenze: leggi() }, st0);
-          uc.righe.forEach(r => { const tr = $(`tr[data-utr="${r.k}"]`, root); if (!tr) return; tr.querySelector('[data-utc]').textContent = r.cons === null ? '—' : fmtU(r.cons) + ' ' + r.un; tr.querySelector('[data-uti]').textContent = r.imp === null ? '—' : euro(r.imp); });
-          $('#ut-tot', root).textContent = uc.tot === null ? '—' : euro(uc.tot);
+        const ricalc = () => { const uc = utCalc({ villaId: x.b.villaId, utenze: leggi() }, st0);
+          uc.righe.forEach(r => { const tr = $$('tr[data-utr]', root).find(z => z.dataset.utr === r.k); if (!tr) return; tr.querySelector('[data-utc]').textContent = r.cons === null ? '—' : fmtU(r.cons) + ' ' + r.un; tr.querySelector('[data-uti]').textContent = r.imp === null ? '—' : euro(r.imp); });
+          $('#ut-tot', root).textContent = uc.tot === null ? '—' : euro(uc.tot); if ($('#ut-int', root)) $('#ut-int', root).textContent = uc.interno === null ? '—' : euro(uc.interno);
           const neg = uc.righe.filter(r => r.cons !== null && r.cons < 0).map(r => r.l); $('#ut-msg', root).textContent = neg.length ? `Attenzione: ${neg.join(', ')} con la lettura di uscita più bassa di quella di arrivo.` : ''; };
         utIns.forEach(i => i.addEventListener('input', ricalc));
         // salvataggio automatico quando il cursore esce dalla tabella (non a ogni tasto, per non ridisegnare la pagina mentre si scrive)
         const box = $('.pr-ut', root); let ultimo = JSON.stringify(leggi());
         const salva = () => { const u = leggi(), js = JSON.stringify(u); if (js === ultimo) return; const b0 = ctx.data().bookings.find(b => b.id === x.b.id); if (!b0) return;
-          ultimo = js; ctx.store.upsertBooking(Object.assign(JSON.parse(JSON.stringify(b0)), { utenze: u })); const el = $('#ut-stato', root); if (el) el.textContent = 'Letture salvate.'; };
+          ultimo = js; const c0 = JSON.parse(JSON.stringify(b0)); ctx.store.upsertBooking(Object.assign(c0, { utenze: Object.assign({}, c0.utenze || {}, u) })); const el = $('#ut-stato', root); if (el) el.textContent = 'Letture salvate.'; };
         box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) salva(); });
         utIns.forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); salva(); } }));
         window.addEventListener('hashchange', salva, { once: true }); }
@@ -1036,6 +1085,7 @@
           ctx.store.upsertBooking(c); ctx.toast('Ripartizione tolta'); if (ctx.ridisegna) ctx.ridisegna(); }; }
       if ($('#pd-exp', root)) $('#pd-exp', root).onclick = () => A.openExport({ villa: x.villaId, pid: x.gen ? '__gen' : x.old ? x.chiave.split('|').slice(2).join('|') : x.b.id });
       if ($('#pd-mod', root)) $('#pd-mod', root).onclick = () => ctx.openBooking({ id: x.b.id });
+      $$('[data-aggw]', root).forEach(bt => { bt.onclick = async () => { bt.disabled = true; try { await wordAgg(x, bt.dataset.aggw); } catch (e) { ctx.toast('Word non creato: ' + (e && e.message || e)); } bt.disabled = false; }; });
       const pdC = $('#pd-contr', root); if (pdC) { const info = () => ctx.contrInfo && ctx.contrInfo(x.b.id).then(t => { pdC.textContent = t ? 'Contratto · ' + t : 'Contratto'; }); info(); pdC.onclick = () => ctx.contratto(x.b, info); }
     }
 

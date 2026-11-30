@@ -182,7 +182,9 @@
     const incluseVilla = v => srvAttivi().filter(x => inclusoPer(v, x.key) || (typeof x.eur === 'number' && x.eur > 0));
     const prezzoTot = v => { const pr = prezzoDi(v); return pr === null ? null : pr + extraTot(v); };
     // voci separate (servizi del cliente con il prezzo scritto a parte) e totale unico = affitto + servizi nel totale
-    const sepVilla = v => srvAparte(v).filter(x => quotaOff(x.key) === 'separato' && typeof x.eur === 'number' && x.eur > 0).map(x => Object.assign({}, x, { nome: srvNome(x, v) }));
+    // nome con le ore offerte ("Chef 10 h/giorno"): solo le ore se il nome è già quello delle figure, altrimenti "nome (ore)"
+    const nomeOre = (k, v, nome) => { const h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return nome; return nome === (x && x.label) || (x && nome === srvNome(x, v)) || h.indexOf(nome) === 0 ? h : `${nome} (${h})`; };
+    const sepVilla = v => srvAparte(v).filter(x => quotaOff(x.key) === 'separato' && typeof x.eur === 'number' && x.eur > 0).map(x => Object.assign({}, x, { nome: nomeOre(x.key, v, srvNome(x, v)) }));
     const prezzoUnico = v => { const pr = prezzoTot(v); return pr === null ? null : pr - sepVilla(v).reduce((t, x) => t + x.eur, 0); };
     // elenco comune: "Includi tutti", oppure "A parte tutti" con un prezzo; con "Predefinito" il servizio va sempre sotto le singole ville
     const prezzato = x => typeof x.eur === 'number' && x.eur > 0;
@@ -353,6 +355,24 @@
       </div>
     </div></div>`;
 
+    // impaginazione: da pc due colonne (sezioni 1–4 a sinistra, anteprima e invio a destra, fissa); da telefono schede 1–5
+    (() => { const ed = $('#off-editor'); if (!ed) return; const secs = [...ed.querySelectorAll(':scope > section.card')]; if (secs.length < 4) return;
+      const s4 = secs[3], prev = $('#off-anteprima'), left = document.createElement('div'), right = document.createElement('div');
+      left.className = 'off-left'; right.className = 'off-right'; secs.forEach(x => left.appendChild(x));
+      const card = document.createElement('section'); card.className = 'card off-invio'; card.innerHTML = '<h2>5 · Anteprima e invio</h2>';
+      ['.off-prevbar'].forEach(q => { const x = s4.querySelector(q); if (x) card.appendChild(x); }); if (prev) card.appendChild(prev);
+      [...s4.querySelectorAll(':scope > .off-nv, :scope > .off-allega, :scope > .off-actions, :scope > .note, :scope > #off-msg')].forEach(x => card.appendChild(x));
+      right.appendChild(card);
+      const tabs = ['Date', 'Ville', 'Servizi', 'Cliente', 'Invio'], panes = [...secs, card];
+      const tb = document.createElement('div'); tb.className = 'off-ph-tabs'; tb.innerHTML = tabs.map((t, i) => `<button type="button" data-phi="${i}">${i + 1} ${t}</button>`).join('');
+      ed.appendChild(tb); ed.appendChild(left); ed.appendChild(right); panes.forEach(x => x.classList.add('off-pane'));
+      const vai = (i, scroll) => { o.phTab = i; panes.forEach((x, j) => x.classList.toggle('on', i === j)); $$('button', tb).forEach((b, j) => b.classList.toggle('on', i === j));
+        $$('.off-ph-nav', ed).forEach(n => n.remove()); const nv = document.createElement('div'); nv.className = 'off-ph-nav';
+        nv.innerHTML = (i ? `<button type="button" class="btn" data-phi="${i - 1}">‹ Indietro</button>` : '<span></span>') + (i < 4 ? `<button type="button" class="btn primary" data-phi="${i + 1}">Avanti: ${tabs[i + 1]} ›</button>` : '');
+        panes[i].appendChild(nv); if (scroll) { const pg = ed.closest('.page'); if (pg && window.matchMedia('(max-width: 700px)').matches) pg.scrollTop = Math.max(0, tb.offsetTop - 8); } };
+      ed.addEventListener('click', e => { const b = e.target.closest('[data-phi]'); if (!b || !ed.contains(b)) return; vai(Number(b.dataset.phi), true); saveUI(); });
+      vai(Math.min(4, Math.max(0, Number(o.phTab) || 0)), false); })();
+
     // periodi della tariffa (date del giorno di cambio predefinito)
     const iso = t => new Date(t).toISOString().slice(0, 10);
     const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
@@ -417,7 +437,7 @@
     const incSel = () => Array.isArray(o.incSel) ? o.incSel : S.inclusioniDi(st).filter(x => x.on !== false || (x.servizio && srvDi(x.servizio).on)).map(x => x.id);
     // voci collegate a un servizio: attive solo se quel servizio è spuntato come incluso
     const incAttiva = x => { if (!x.servizio) return true; const vv = scelte(); return vv.length ? vv.some(v => haServ(v, x.servizio)) : srvDi(x.servizio).on; };
-    const incTesti = () => { const sel = incSel(); return S.inclusioniDi(st).filter(x => sel.includes(x.id) && (x.servizio ? inclTutte().includes(x.servizio) : true)).map(x => { const t = (o.lingua === 'en' ? x.en : x.it) || x.it || x.en; const v0 = scelte()[0]; return x.servizio && S.isOre(st, x.servizio) && figOff(x.servizio, v0).length > 1 ? S.nomeFigure(figOff(x.servizio, v0), o.lingua) + ': ' + t : t; }).concat(srvInclusi())
+    const incTesti = () => { const sel = incSel(); return S.inclusioniDi(st).filter(x => sel.includes(x.id) && (x.servizio ? inclTutte().includes(x.servizio) : true)).map(x => { const t = (o.lingua === 'en' ? x.en : x.it) || x.it || x.en; const v0 = scelte()[0]; if (x.servizio) { const hh = (scelte().length ? scelte() : [v0]).map(v => oreCli(x.servizio, v)); if (hh[0] && hh.every(z => z === hh[0])) return `${t} (${hh[0]})`; } return x.servizio && S.isOre(st, x.servizio) && figOff(x.servizio, v0).length > 1 ? S.nomeFigure(figOff(x.servizio, v0), o.lingua) + ': ' + t : t; }).concat(srvInclusi())
       .concat(String(o.incExtra || '').split('\n').map(t => t.trim()).filter(Boolean)); };
     // come esce il servizio in ogni villa scelta (con Da scheda villa): già nel listino, omaggio, sommato nel totale unico o voce separata
     const chiInclude = k => { const vv = scelte(); if (!vv.length) return 'Secondo la scheda di ogni villa';

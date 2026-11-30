@@ -177,7 +177,7 @@
       return { lingua: l, codice: cfg.codice === 'auto' ? prefix + String(nCod).padStart(2, '0') : '', villa: (cfg.nome === 'sito' && nomeSito(v)) || v.name || '', date: dataL(b.from, l) + ' – ' + dataL(b.to, l), notti: String(notti),
         leader: b.cliente || '', persone: b.ospiti ? String(b.ospiti) : '', maxOcc: String(v.guests || ''), checkio: cfg.checkio || '', inclusi: inc.join('\n'),
         totale: tot, accontoPerc: Number(cfg.acconto) || 0, acconto: acc, accontoScad: l === 'it' ? 'A vista' : 'At sight', saldo: tot != null && acc != null ? tot - acc : null, saldoScad: scad <= oggi ? (l === 'it' ? 'A vista' : 'At sight') : dataL(scad, l), deposito: dep,
-        link: v.linkSito || '', layout: [v.totalBedrooms ? v.totalBedrooms + (l === 'it' ? ' camere' : ' bedrooms') : '', v.bathrooms ? v.bathrooms + (l === 'it' ? ' bagni' : ' bathrooms') : ''].filter(Boolean).join(' · '), location: v.location || '' };
+        link: v.linkSito || '', layout: [v.totalBedrooms ? v.totalBedrooms + (l === 'it' ? ' camere' : ' bedrooms') : '', v.bathrooms ? v.bathrooms + (l === 'it' ? ' bagni' : ' bathrooms') : ''].filter(Boolean).join(' · '), location: [v.location, String(v.googleMaps || '').trim()].filter(Boolean).join(' – ') }; // località e accanto il link Google Maps per intero (scheda villa)
     };
     let f = Object.assign(calcolati(lingua0), salvato && salvato.campi ? salvato.campi : {});
     const cli = Object.assign({}, base.cliente || {}); if (!cli.email && off && off.email) cli.email = off.email; if (!cli.tel && off && off.telefono) cli.tel = off.telefono;
@@ -211,7 +211,7 @@
           ${inp('saldo', 'Balance Payment €', f.saldo, { num: 1 })}${inp('saldoScad', 'Scadenza saldo', f.saldoScad)}${inp('deposito', 'Security Deposit €', f.deposito, { num: 1 })}
           <label class="field"><span>Total Payable €</span><input id="ct-totpag" disabled value="${esc(String((Number(f.totale) || 0) + (Number(f.deposito) || 0)))}"></label>
         </div>
-        <h4 class="ct-h">Villa</h4><div class="ct-grid">${inp('link', 'Link', f.link, { cls: 'ct-wide' })}${inp('layout', 'Layout', f.layout)}${inp('location', 'Location', f.location)}</div>
+        <h4 class="ct-h">Villa</h4><div class="ct-grid">${inp('link', 'Link', f.link, { cls: 'ct-wide' })}${inp('layout', 'Layout', f.layout)}${inp('location', 'Location', f.location, { cls: 'ct-wide' })}</div>
         <h4 class="ct-h">Party leader <small class="note">salvati in modo protetto (solo amministratori)</small></h4><div class="ct-grid">${CLI.map(([k, lb]) => inp(k, lb, cli[k], { g: 'c' })).join('')}</div>
         <div class="ct-grid">${inp('persone_l', 'Persons in your party (una per riga, con l\'età dei minori)', persone, { area: 4, g: 'x', cls: 'ct-wide' })}${inp('richieste', 'Special requests', richieste, { area: 2, g: 'x', cls: 'ct-wide' })}</div>
         <h4 class="ct-h">Carta di credito <small class="note">si salvano solo le prime 6 e le ultime 4 cifre; il codice di sicurezza mai</small></h4><div class="ct-grid">

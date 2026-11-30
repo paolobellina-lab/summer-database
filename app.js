@@ -1421,6 +1421,10 @@ window.SDBStore.ready.then(function () {
         <p class="note">Spunta i servizi che in questa villa sono <b>a carico del proprietario</b> (compresi nel suo prezzo). <b>Tutto</b>: nelle Offerte risultano inclusi e non si sommano, non entrano nelle spese servizi del listino e nella prenotazione partono come "A carico del proprietario". <b>In parte</b>: scrivi quanto dà il proprietario (es. governante 3 h al giorno); nelle Offerte il servizio si propone intero e il cliente paga solo la differenza (al cliente non si vede). Gli altri seguono Impostazioni → Servizi.</p>
         <div class="v-srv" id="v-srv"></div>
       </section>
+      <section class="card"><h2>Contatori delle utenze</h2>
+        <p class="note">I contatori della villa (luce, acqua, gas), anche più di uno per tipo. Nella prenotazione si scrivono le letture di ognuno; <b>Addebita al cliente</b>: il consumo va nel totale da far pagare, altrimenti resta visibile come costo interno. Senza contatori la prenotazione usa Acqua, Gas ed Elettricità, tutti addebitati.</p>
+        <div id="v-cont"></div>
+      </section>
       <section class="card v-media"><h2>Link e media</h2><div class="grid wide">${FIELDS.link.filter(([k]) => !hiddenField(k)).map(([k, l]) => linkInp(k, l)).join('')}</div>
         <div class="v-sub" id="v-photos"><h3>Foto</h3>
           <div class="ph-grid" id="ph-grid"></div>
@@ -1459,6 +1463,23 @@ window.SDBStore.ready.then(function () {
           : uni ? `<label class="v-srv-q"><span>Dà il proprietario</span><input data-vpq="${esc(k)}" inputmode="decimal" value="${esc(nq(p.q))}" placeholder="0" ${ro ? 'disabled' : ''}> ${uni}</label>` : '<small class="note">a soggiorno: o tutto o niente</small>';
         return `<div class="v-srv-i${on ? ' on' : ''}"><label class="flag"><input type="checkbox" data-vsrv="${esc(k)}" ${on ? 'checked' : ''} ${ro ? 'disabled' : ''}><span><b>${esc(x.label)}</b></span></label>${on ? `<div class="seg small v-srv-m" data-vpm="${esc(k)}">${[['tutto', 'Tutto'], ['parte', 'In parte']].map(([m, l]) => `<button type="button" data-m="${m}" class="${(m === 'parte') === parte ? 'on' : ''}" ${ro ? 'disabled' : ''}>${l}</button>`).join('')}</div>${campi ? `<div class="v-srv-qs">${campi}</div>` : ''}` : ''}</div>`; }).join(''); };
     drawVsrv();
+    // contatori delle utenze: villas.contatori = [{ id, nome, tipo: 'luce'|'acqua'|'gas', numero, addebita }]
+    const TIPI_CONT = [['luce', 'Elettricità (kWh)'], ['acqua', 'Acqua (m³)'], ['gas', 'Gas (m³)']];
+    const drawCont = () => { const l = Array.isArray(v.contatori) ? v.contatori : [];
+      $('#v-cont').innerHTML = (l.length ? `<div class="tbl-wrap"><table class="v-cont-t"><thead><tr><th>Nome</th><th>Tipo</th><th>Numero / matricola</th><th>Addebita al cliente</th>${ro ? '' : '<th></th>'}</tr></thead><tbody>${l.map((c, i) => `<tr data-ci="${i}">
+        <td><input data-cf="nome" value="${esc(c.nome || '')}" placeholder="es. Luce villa" ${ro ? 'disabled' : ''}></td>
+        <td><select data-cf="tipo" ${ro ? 'disabled' : ''}>${TIPI_CONT.map(([k, t]) => `<option value="${k}" ${c.tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+        <td><input data-cf="numero" value="${esc(c.numero || '')}" placeholder="facoltativo" ${ro ? 'disabled' : ''}></td>
+        <td><label class="v-cont-ad"><input type="checkbox" data-cf="addebita" ${c.addebita !== false ? 'checked' : ''} ${ro ? 'disabled' : ''}><span>${c.addebita !== false ? 'sì' : 'no, costo interno'}</span></label></td>
+        ${ro ? '' : '<td><button type="button" class="btn small" data-cdel>Togli</button></td>'}</tr>`).join('')}</tbody></table></div>` : '<p class="note">Nessun contatore inserito.</p>')
+        + (ro ? '' : '<p style="margin:8px 0 0"><button type="button" class="btn small" id="v-cont-add">+ Aggiungi contatore</button></p>'); };
+    drawCont();
+    $('#v-cont').addEventListener('click', async e => { if (e.target.closest('#v-cont-add')) { v.contatori = (Array.isArray(v.contatori) ? v.contatori : []).concat([{ id: 'c' + Date.now().toString(36), nome: '', tipo: 'luce', numero: '', addebita: true }]); drawCont(); save(); const ins = $$('#v-cont [data-cf="nome"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+      const d = e.target.closest('[data-cdel]'); if (!d) return; const i = Number(d.closest('[data-ci]').dataset.ci), c = v.contatori[i];
+      if (!(await window.SDBConferma(`Togliere il contatore "${c.nome || 'senza nome'}"? Le letture già scritte nelle prenotazioni restano salvate ma non si vedono più.`, { titolo: 'Togliere il contatore?', ok: 'Togli', danger: true }))) return;
+      v.contatori.splice(i, 1); drawCont(); save(); });
+    $('#v-cont').addEventListener('change', e => { const f = e.target.closest('[data-cf]'); if (!f) return; const c = v.contatori[Number(f.closest('[data-ci]').dataset.ci)]; if (!c) return;
+      const k = f.dataset.cf; c[k] = k === 'addebita' ? f.checked : f.value.trim(); if (k === 'addebita') drawCont(); save(); });
     const vsrvSalva = () => { applicaSpese(v); save(); if ($('#prices')) drawPrices(); };
     $('#v-srv').addEventListener('change', e => { const c = e.target.closest('[data-vsrv]'); if (c) { v.serviziInclusi = $$('[data-vsrv]').filter(x => x.checked).map(x => x.dataset.vsrv); if (!c.checked && v.inclusiParte) delete v.inclusiParte[c.dataset.vsrv]; drawVsrv(); vsrvSalva(); return; }
       const fc = e.target.closest('[data-vpc]'); if (fc) { const [k, id] = fc.dataset.vpc.split('|'), p = v.inclusiParte[k]; p.fig = p.fig || {}; if (fc.checked) p.fig[id] = 1; else delete p.fig[id]; vsrvSalva(); return; }
