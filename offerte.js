@@ -278,14 +278,14 @@
       <div id="off-storico" ${o.tab === 'storico' ? '' : 'hidden'}></div>
       <div id="off-contatti" ${o.tab === 'contatti' ? '' : 'hidden'}></div>
       <div id="off-editor" ${['storico', 'contatti'].includes(o.tab) ? 'hidden' : ''}>
-      <section class="card"><h2>1 · Periodo</h2>
+      <section class="card"><h2>2 · Periodo</h2>
         <div class="off-ptabs" id="off-ptabs"></div>
         <div class="seg off-tar" id="off-tar">${S.TARIFFE.map(t => `<button type="button" data-t="${t.key}" class="${o.tariff === t.key ? 'on' : ''}">${t.label}</button>`).join('')}</div>
         <div class="off-pernav"><button type="button" class="btn" id="off-prev" aria-label="Periodo precedente">‹</button><div class="off-persel" id="off-persel"></div><button type="button" class="btn" id="off-next" aria-label="Periodo successivo">›</button></div>
         <div class="off-cal" id="off-cal"></div>
         <p class="note">Le ville con giorno di cambio o periodi diversi mostrano le loro date esatte.</p>
       </section>
-      <section class="card"><h2>2 · Ville <span class="off-count" id="off-count"></span></h2>
+      <section class="card"><h2>3 · Ville <span class="off-count" id="off-count"></span></h2>
         <div class="off-tools"><label class="flag off-all" title="Seleziona o deseleziona tutte le ville dell'elenco"><input type="checkbox" id="off-all"><span><b>Tutte</b></span></label><input type="search" id="off-q" placeholder="Cerca villa o località" value="${esc(o.q)}">
           <label class="flag off-free"><input type="checkbox" id="off-free" ${o.soloLibere ? 'checked' : ''}><span><b>Solo ville libere</b></span></label>
           <button type="button" class="btn off-ftog" id="off-ftog" aria-expanded="${o.fOpen ? 'true' : 'false'}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Filtri<span class="off-fn" id="off-fn"></span></button></div>
@@ -302,7 +302,7 @@
         </div>
         <div id="off-list" class="off-list"></div>
       </section>
-      <section class="card"><h2>3 · Servizi e prezzi</h2>
+      <section class="card"><h2>4 · Servizi e prezzi</h2>
         <div class="field"><span>Servizi</span><div class="tbl-wrap"><table class="prices off-srv"><thead><tr><th>Servizio</th><th>Nell'offerta</th><th>Prezzo €</th></tr></thead><tbody id="off-srv"></tbody></table></div>
           <small class="note off-srv-note">Clic sulla casella: <b>✓</b> incluso nell'offerta → <b>✕</b> non incluso (scritto tra "Le tariffe non includono") → vuota = nascosto. <b>Da scheda villa</b>: come in Impostazioni (offerto di default, totale unico o a parte secondo il periodo) e nella scheda della villa (servizi compresi = omaggio del proprietario). <b>Omaggio Esmeralda</b> e <b>Omaggio proprietario</b>: compreso, non si somma. <b>A carico cliente</b>: si somma al prezzo. Con il cliente: <b>Totale unico</b> = compreso nel prezzo mostrato; <b>Voce separata</b> = riga a parte con il suo prezzo e il totale. Un servizio a parte senza prezzo non compare. Con il prezzo vuoto ogni villa usa il prezzo della sua scheda, o quello di Impostazioni; un prezzo scritto qui vale per tutte le ville di questa offerta (0 = senza prezzo).</small></div>
         <div class="field"><span>Le tariffe includono</span><div class="off-incl" id="off-incl"></div>
@@ -310,7 +310,7 @@
           <small class="note">L'elenco e le voci spuntate di norma si cambiano in Impostazioni → Servizi e inclusioni.</small></div>
         <div class="field"><span>Riepilogo prezzi per villa</span><div class="tbl-wrap"><table class="prices off-riep"><thead><tr><th>Villa</th><th title="Affitto di listino e servizi che di norma (Impostazioni) sono già compresi; barrati quelli tolti o messi a parte in questa offerta">Listino</th><th title="Servizi che di norma non sono compresi ma in questa offerta sono nel totale unico (omaggi non sommati)">Servizi inclusi</th><th title="Servizi mostrati al cliente come voce separata">Servizi voce separata</th><th>Totale</th></tr></thead><tbody id="off-riep"></tbody></table></div></div>
       </section>
-      <section class="card"><h2>4 · Offerta</h2>
+      <section class="card"><h2>1 · Offerta</h2>
         <div class="row off-row">
           <label class="field"><span>Cliente</span><input id="off-cli" value="${esc(o.cliente)}" placeholder="es. Mr Smith"></label>
           <label class="field"><span>Email del cliente</span><input id="off-mail" type="text" inputmode="email" autocomplete="off" value="${esc(o.email)}" placeholder="facoltativa"></label>
@@ -358,12 +358,12 @@
     // impaginazione: da pc due colonne (sezioni 1–4 a sinistra, anteprima e invio a destra, fissa); da telefono schede 1–5
     (() => { const ed = $('#off-editor'); if (!ed) return; const secs = [...ed.querySelectorAll(':scope > section.card')]; if (secs.length < 4) return;
       const s4 = secs[3], prev = $('#off-anteprima'), left = document.createElement('div'), right = document.createElement('div');
-      left.className = 'off-left'; right.className = 'off-right'; secs.forEach(x => left.appendChild(x));
+      left.className = 'off-left'; right.className = 'off-right'; [s4, secs[0], secs[1], secs[2]].forEach(x => left.appendChild(x)); // Offerta (cliente) per prima
       const card = document.createElement('section'); card.className = 'card off-invio'; card.innerHTML = '<h2>5 · Anteprima e invio</h2>';
       ['.off-prevbar'].forEach(q => { const x = s4.querySelector(q); if (x) card.appendChild(x); }); if (prev) card.appendChild(prev);
       [...s4.querySelectorAll(':scope > .off-nv, :scope > .off-allega, :scope > .off-actions, :scope > .note, :scope > #off-msg')].forEach(x => card.appendChild(x));
       right.appendChild(card);
-      const tabs = ['Date', 'Ville', 'Servizi', 'Cliente', 'Invio'], panes = [...secs, card];
+      const tabs = ['Cliente', 'Date', 'Ville', 'Servizi', 'Invio'], panes = [s4, secs[0], secs[1], secs[2], card];
       const tb = document.createElement('div'); tb.className = 'off-ph-tabs'; tb.innerHTML = tabs.map((t, i) => `<button type="button" data-phi="${i}">${i + 1} ${t}</button>`).join('');
       ed.appendChild(tb); ed.appendChild(left); ed.appendChild(right); panes.forEach(x => x.classList.add('off-pane'));
       const vai = (i, scroll) => { o.phTab = i; panes.forEach((x, j) => x.classList.toggle('on', i === j)); $$('button', tb).forEach((b, j) => b.classList.toggle('on', i === j));
@@ -383,7 +383,7 @@
       // da pc il riquadro di destra finisce sempre dentro lo schermo, anche con la pagina tutta in alto
       const pg = ed.closest('.page') || window, mq = window.matchMedia('(min-width: 1360px)');
       const fit = () => { if (!right.isConnected) { pg.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); return; }
-        if (!mq.matches) { right.style.height = ''; return; } const t = right.getBoundingClientRect().top; right.style.height = Math.max(320, Math.round(window.innerHeight - Math.max(t, 0) - 20)) + 'px'; };
+        if (!mq.matches) { right.style.height = ''; right.style.top = ''; return; } const hd = ed.parentElement && ed.parentElement.querySelector(':scope > .head'); right.style.top = (hd ? Math.max(0, hd.offsetHeight - 8) : 0) + 'px'; const t = right.getBoundingClientRect().top; right.style.height = Math.max(320, Math.round(window.innerHeight - Math.max(t, 0) - 20)) + 'px'; };
       pg.addEventListener('scroll', fit, { passive: true }); window.addEventListener('resize', fit); requestAnimationFrame(fit); })();
 
     // periodi della tariffa (date del giorno di cambio predefinito)
@@ -518,7 +518,7 @@
         const srvIn = sep.length ? sep.map(rsIn).join('') : '<span class="note">—</span>';
         const pp = perOf(v), s2 = stato(v), pTag = nP() > 1 ? `<small class="off-riep-p">Periodo ${pi + 1}${pp ? ' · ' + esc(S.dm(pp.from) + ' → ' + S.dm(pp.to)) : ''}${s2 !== 'libera' ? ` · <b class="st-${s2}">${s2 === 'occupata' ? 'occupata, non va nella mail' : 'ND'}</b>` : ''}</small>` : '';
         return `<tr data-rv="${esc(v.id)}" data-rpi="${pi}"${nP() > 1 && pi ? ' class="off-riep-alt"' : ''}><td>${nP() > 1 && pi ? '' : `<b>${esc(v.name)}</b>`}${pTag}${incRighe(v, inc)}</td><td>${affIn}${defIn}</td><td class="off-ri-c off-rs-c">${incIn}</td><td class="off-rs-c">${srvIn}</td><td><b data-rtot>${pr === null ? '—' : S.money(pr + et)}</b><small class="note" data-rt hidden></small></td></tr>`; }).join('')).join('')
-        : '<tr><td colspan="5" class="note">Scegli le ville al punto 2.</td></tr>';
+        : '<tr><td colspan="5" class="note">Scegli le ville al punto 3.</td></tr>';
     };
     const drawTexts = () => {
       if (!o.introMod) o.intro = L().intro(o.cliente.trim(), periodoTxt());

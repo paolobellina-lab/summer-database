@@ -1648,3 +1648,7 @@ html { overflow-x: clip; }
   #off-editor section.off-cmp > h2 { margin-bottom: 0; padding-right: 40px; }
 }
 @media (max-width: 700px) { .off-cmp-btn { display: none; } }
+/* Offerte: intestazione (titolo e schede Nuova offerta / Storico / Contatti) ferma in cima */
+@media (min-width: 701px) {
+  .wrap.off-page > .head { position: sticky; top: -20px; z-index: 30; background: var(--bg); margin-top: -20px; padding-top: 20px; padding-bottom: 12px; }
+}
