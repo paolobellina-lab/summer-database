@@ -975,6 +975,12 @@ window.SDBStore.ready.then(function () {
       it.querySelector('.srv-mode').addEventListener('click', e => { const bt = e.target.closest('button'); if (!bt) return; modo(bt.dataset.car); check(); });
       it.querySelector('.srv-quota').addEventListener('click', e => { const bt = e.target.closest('[data-q]'); if (!bt) return; it.querySelectorAll('.srv-quota [data-q]').forEach(z => z.classList.toggle('on', z === bt)); pcli(); });
     });
+    // servizi "Early check-in" / "Late check-out" collegati alle caselle della prenotazione (#b-early, #b-late): spuntandone uno si spunta l'altro, e togliendolo si toglie
+    [[/early\s*-?\s*check/i, '#b-early'], [/late\s*-?\s*check/i, '#b-late']].forEach(([re, sel]) => { const fl = $(sel); if (!fl) return;
+      const it = $$('#bform .srv-item').find(z => re.test((z.querySelector('.flag b') || {}).textContent || '')); if (!it) return; const cb = it.querySelector('.srv-cb');
+      if (fl.checked && !cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); } else if (cb.checked && !fl.checked) fl.checked = true;
+      fl.addEventListener('change', () => { if (cb.checked !== fl.checked) { cb.checked = fl.checked; cb.dispatchEvent(new Event('change', { bubbles: true })); } });
+      cb.addEventListener('change', () => { if (fl.checked !== cb.checked) { fl.checked = cb.checked; fl.dispatchEvent(new Event('change', { bubbles: true })); } }); });
     // servizi con prezzo settimanale (Impostazioni): calcolo sulle notti del soggiorno, con "Usa questi" per riscrivere i prezzi
     const srvCalc = n => { $$('#bform .srv-item').forEach(it => { const k = it.dataset.sk, el = it.querySelector('[data-sc]'); if (!el) return;
       const u = S.srvUnita(settings(), k), pr = it.querySelector('.srv-prices');
