@@ -113,6 +113,14 @@
   const CFG_DEF = { acconto: 50, saldoSett: 8, codice: 'auto', nome: 'calendario', lingua: 'en', checkio: '', banca: { ben: '', int: '', bicInt: '', per: '', bic: '', iban: '' } };
   const cfgDi = x => { const c = Object.assign({}, CFG_DEF, x || {}); c.banca = Object.assign({}, CFG_DEF.banca, (x || {}).banca || {}); return c; };
   const nomeSito = v => { const u = String(v.linkSito || '').replace(/[?#].*$/, '').replace(/\/+$/, ''); const sl = u.split('/').pop(); if (!sl || /\./.test(sl)) return ''; return decodeURIComponent(sl).replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()); };
+  // codice automatico BK<nnn><COGNOME>-<VILLA>-<ggmmaa>: nnn progressivo su tutti i contratti (resta quello del contratto), data = giorno in cui si genera
+  const soloLett = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const cognomeDi = (cogn, cliente) => { const c = String(cogn || '').trim(); if (c) return soloLett(c);
+    const p = String(cliente || '').replace(/\./g, ' ').split(/\s+/).filter(w => w && !/^(mr|mrs|ms|miss|dr|sig|sigra|sigg|signor|signora|dott|famiglia|family)$/i.test(w)); return soloLett(p[p.length - 1] || ''); };
+  const villaBK = v => soloLett(String(v.name || '').replace(/^\s*villa\s+/i, ''));
+  const numBK = c => { const m = /^BK(\d{3,})/.exec(String(c || '')); return m ? Number(m[1]) : null; };
+  const ggmmaa = d0 => { const x = d0 || new Date(); return String(x.getDate()).padStart(2, '0') + String(x.getMonth() + 1).padStart(2, '0') + String(x.getFullYear()).slice(-2); };
+  const codBK = (n, cogn, v) => `BK${String(n).padStart(3, '0')}${cogn}-${villaBK(v)}-${ggmmaa()}`;
   const sigla = v => (String(v.codice || '').trim() || String(v.name || 'V').replace(/^villa\s+/i, '').split(/\s+/).map(w => w[0] || '').join('').slice(0, 4)).toUpperCase();
   const euroDi = (n, l) => n == null || n === '' || isNaN(Number(n)) ? '' : '€ ' + Math.round(Number(n)).toLocaleString(l === 'it' ? 'it-IT' : 'en-GB');
   const dataL = (iso, l) => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return d.toLocaleDateString(l === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
@@ -135,7 +143,7 @@
         <div class="ct-grid">
           <label class="field"><span>Acconto %</span><input data-cc="acconto" inputmode="decimal" value="${esc(String(cfg.acconto))}"></label>
           <label class="field"><span>Saldo: settimane prima dell'arrivo</span><input data-cc="saldoSett" inputmode="numeric" value="${esc(String(cfg.saldoSett))}"></label>
-          <label class="field"><span>Codice di riferimento</span><select data-cc="codice"><option value="auto"${cfg.codice === 'auto' ? ' selected' : ''}>Automatico (codice villa-anno-numero)</option><option value="mano"${cfg.codice === 'mano' ? ' selected' : ''}>Scritto a mano</option></select></label>
+          <label class="field"><span>Codice di riferimento</span><select data-cc="codice"><option value="auto"${cfg.codice === 'auto' ? ' selected' : ''}>Automatico (BK + numero + cognome - villa - data)</option><option value="mano"${cfg.codice === 'mano' ? ' selected' : ''}>Scritto a mano</option></select></label>
           <label class="field"><span>Nome della villa</span><select data-cc="nome"><option value="calendario"${cfg.nome === 'calendario' ? ' selected' : ''}>Quello del calendario</option><option value="sito"${cfg.nome === 'sito' ? ' selected' : ''}>Quello del sito (dal link)</option></select></label>
           <label class="field"><span>Lingua</span><select data-cc="lingua"><option value="en"${cfg.lingua === 'en' ? ' selected' : ''}>Inglese</option><option value="it"${cfg.lingua === 'it' ? ' selected' : ''}>Italiano</option></select></label>
           <label class="field"><span>Check in/out</span><input data-cc="checkio" value="${esc(cfg.checkio || '')}" placeholder="quello del modello"></label>
@@ -171,15 +179,17 @@
       const tot = val.vendita != null ? Math.round(val.vendita) : null, dep = typeof b.deposito === 'number' ? b.deposito : null;
       const acc = tot != null ? Math.round(tot * (Number(cfg.acconto) || 0) / 100) : null;
       const scad = S.addDays(b.from, -7 * (Number(cfg.saldoSett) || 0)); const oggi = S.iso(new Date());
-      const prefix = sigla(v) + '-' + String(b.from || '').slice(0, 4) + '-';
-      const nCod = 1 + lista.filter(c => c.id !== b.id && c.campi && String(c.campi.codice || '').startsWith(prefix)).length;
+      const nCod = numBK(salvato && salvato.campi && salvato.campi.codice) || 1 + Math.max(0, ...lista.filter(c => c.id !== b.id && c.campi).map(c => numBK(c.campi.codice) || 0));
       const inc = d.inclusi(b, l);
-      return { lingua: l, codice: cfg.codice === 'auto' ? prefix + String(nCod).padStart(2, '0') : '', villa: (cfg.nome === 'sito' && nomeSito(v)) || v.name || '', date: dataL(b.from, l) + ' – ' + dataL(b.to, l), notti: String(notti),
+      return { lingua: l, codice: cfg.codice === 'auto' ? codBK(nCod, cognomeDi(base.cliente && base.cliente.cognome, b.cliente), v) : '', villa: (cfg.nome === 'sito' && nomeSito(v)) || v.name || '', date: dataL(b.from, l) + ' – ' + dataL(b.to, l), notti: String(notti),
         leader: b.cliente || '', persone: b.ospiti ? String(b.ospiti) : '', maxOcc: String(v.guests || ''), checkio: cfg.checkio || '', inclusi: inc.join('\n'),
         totale: tot, accontoPerc: Number(cfg.acconto) || 0, acconto: acc, accontoScad: l === 'it' ? 'A vista' : 'At sight', saldo: tot != null && acc != null ? tot - acc : null, saldoScad: scad <= oggi ? (l === 'it' ? 'A vista' : 'At sight') : dataL(scad, l), deposito: dep,
         link: v.linkSito || '', layout: String(v.layout || '').trim() || [v.totalBedrooms ? v.totalBedrooms + (l === 'it' ? ' camere' : ' bedrooms') : '', v.bathrooms ? v.bathrooms + (l === 'it' ? ' bagni' : ' bathrooms') : ''].filter(Boolean).join(' · '), location: [v.location, String(v.googleMaps || '').trim()].filter(Boolean).join(' – ') }; // località e accanto il link Google Maps per intero (scheda villa)
     };
     let f = Object.assign(calcolati(lingua0), salvato && salvato.campi ? salvato.campi : {});
+    // codice automatico: i codici del vecchio formato (sigla-anno-numero) passano al nuovo; quelli BK si aggiornano (data di oggi, cognome)
+    const autoCod = c => cfg.codice === 'auto' && (!c || numBK(c) !== null || /^[A-Z0-9]{1,8}(-[A-Z0-9]{1,8})?-\d{4}-\d{2,}$/.test(String(c)));
+    if (autoCod(f.codice)) f.codice = calcolati(lingua0).codice;
     const cli = Object.assign({}, base.cliente || {}); if (!cli.email && off && off.email) cli.email = off.email; if (!cli.tel && off && off.telefono) cli.tel = off.telefono;
     if (!cli.nome && !cli.cognome && b.cliente) { const p = String(b.cliente).trim().split(/\s+/); cli.nome = p[0]; cli.cognome = p.slice(1).join(' '); }
     const ib = Object.assign({}, base.iban || {}); const carta = Object.assign({}, base.carta || {});
@@ -197,7 +207,7 @@
         ${prec ? `<div class="warn">Dati del cliente ripresi dal contratto precedente (${esc(prec.campi && prec.campi.villa || '')} ${esc(prec.campi && prec.campi.date || '')}): controllali.</div>` : ''}
         <h4 class="ct-h">Contratto</h4><div class="ct-grid">
           <label class="field"><span>Lingua del modello</span><select id="ct-ling">${['en', 'it'].map(x => `<option value="${x}"${x === l ? ' selected' : ''}${mods[x] ? '' : ' disabled'}>${x === 'en' ? 'Inglese' : 'Italiano'}${mods[x] ? '' : ' (non caricato)'}</option>`).join('')}</select></label>
-          ${inp('codice', 'Booking reference code', f.codice, { ph: 'es. MRN-PRT-2027-01' })}
+          ${inp('codice', 'Booking reference code', f.codice, { ph: 'es. BK001ROSSI-AMBRA-011226' })}
           <label class="field"><span>Nome della villa</span><select id="ct-nome"><option value="${esc(v.name || '')}">Calendario: ${esc(v.name || '')}</option>${nomeSito(v) ? `<option value="${esc(nomeSito(v))}"${f.villa === nomeSito(v) ? ' selected' : ''}>Sito: ${esc(nomeSito(v))}</option>` : ''}${f.villa && f.villa !== v.name && f.villa !== nomeSito(v) ? `<option selected>${esc(f.villa)}</option>` : ''}</select></label>
           ${inp('villa', 'Property (testo nel contratto)', f.villa)}
           <label class="field"><span>Firmato il</span><input type="date" id="ct-firm" value="${esc(salvato && salvato.firmatoIl ? String(salvato.firmatoIl).slice(0, 10) : '')}"></label>
@@ -250,6 +260,7 @@
     }
     async function salvaDati(gen) {
       leggiK(); const firm = dlg.querySelector('#ct-firm').value;
+      if (gen && autoCod(f.codice)) { const n = numBK(f.codice) || numBK(calcolati(f.lingua).codice); f.codice = codBK(n, cognomeDi(cli.cognome, b.cliente), v); const ic = dlg.querySelector('[data-f="codice"]'); if (ic) ic.value = f.codice; }
       const numero = cifre(kNow.cNum); if (kNow.cNum && numero.length < 12) { msg('Il numero della carta sembra incompleto.'); return; }
       const mask = numero ? maschera(numero) : carta.mask || '';
       const ora = new Date().toISOString(); const campi = Object.assign({}, f); ['totale', 'acconto', 'saldo', 'deposito'].forEach(k => { campi[k] = num(campi[k]); }); campi.accontoPerc = num(campi.accontoPerc);
