@@ -21,11 +21,11 @@
       .concat((s.servizi || []).filter(x => x && x.key).map(x => ({ key: x.key, label: x.label, off: !!x.off }))).filter(x => !x.off); };
   const CAMPI = [['codice', 'Codice'], ['location', 'Location'], ['seafront', 'Seafront – Seaview'], ['nomeReale', 'Nome reale'], ['proprietario', 'Proprietario'], ['realEstate', 'Real estate (prezzo di vendita)'], ['indirizzo', 'Indirizzo'],
     ['indoorSqm', 'Indoor mq'], ['outdoorSqm', 'Outdoor mq'], ['pax', 'Pax'], ['guests', 'N° ospiti'], ['staff', 'N° staff'], ['totalBedrooms', 'Camere totali'], ['guestBedrooms', 'Camere ospiti'], ['staffBedrooms', 'Camere staff'],
-    ['doubleBedrooms', 'Matrimoniali'], ['twinBedrooms', 'Twin'], ['singleBedrooms', 'Singole'], ['bathrooms', 'Bagni'], ['pool', 'Piscina'], ['gym', 'Palestra'], ['spa', 'Spa'], ['parking', 'Parcheggio'], ['kitchens', 'Cucine'],
+    ['doubleBedrooms', 'Matrimoniali'], ['twinBedrooms', 'Twin'], ['singleBedrooms', 'Singole'], ['bathrooms', 'Bagni'], ['layout', 'Layout (contratto)'], ['pool', 'Piscina'], ['gym', 'Palestra'], ['spa', 'Spa'], ['parking', 'Parcheggio'], ['kitchens', 'Cucine'],
     ['linkSito', 'Link sito'], ['webBrochure', 'Web brochure'], ['webBrochureAnonima', 'Web brochure anonima'], ['mediaProprietario', 'Media proprietario'], ['googleMaps', 'Google Maps'], ['youtube', 'Video YouTube'], ['vimeo', 'Video Vimeo'], ['psw', 'Password'],
     ['descrizione', 'Descrizione'], ['servizi', 'Servizi (testo)'], ['note', 'Note']];
   const CAMPI_DEF = ['codice', 'location', 'seafront', 'guests', 'totalBedrooms', 'bathrooms', 'indoorSqm', 'pool'];
-  const LUNGHI = ['descrizione', 'servizi', 'note', 'indirizzo'];
+  const LUNGHI = ['descrizione', 'servizi', 'note', 'indirizzo', 'layout'];
 
   /* ---------- salvataggio: una villa alla volta, con un attimo di attesa per i clic di fila ---------- */
   const cambiate = new Map(); let tSave = null;

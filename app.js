@@ -1416,7 +1416,8 @@ window.SDBStore.ready.then(function () {
           ${hiddenField('servizi') ? '' : `<label class="field"><span>Servizi inclusi</span><textarea data-k="servizi" rows="4">${esc(v.servizi)}</textarea></label>`}
           ${hiddenField('note') ? '' : `<label class="field"><span>Note</span><textarea data-k="note" rows="4">${esc(v.note)}</textarea></label>`}${hiddenField('servizi') && hiddenField('note') ? '<p class="note">Riservati.</p>' : ''}</section>
       </div>
-      <section class="card"><h2>Caratteristiche</h2><div class="grid">${FIELDS.caratteristiche.map(([k, l]) => inp(k, l)).join('')}</div></section>
+      <section class="card"><h2>Caratteristiche</h2><div class="grid">${FIELDS.caratteristiche.map(([k, l]) => inp(k, l)).join('')}</div>
+        <label class="field" style="margin-top:12px"><span>Layout (contratto) <small class="note">un testo per italiano e inglese; vuoto = camere e bagni</small></span><textarea data-k="layout" rows="3" placeholder="es. Main villa: 4 double bedrooms en suite · Guest house: 2 twin bedrooms">${esc(v.layout || '')}</textarea></label></section>
       <section class="card"><h2>Servizi compresi nel prezzo</h2>
         <p class="note">Spunta i servizi che in questa villa sono <b>a carico del proprietario</b> (compresi nel suo prezzo). <b>Tutto</b>: nelle Offerte risultano inclusi e non si sommano, non entrano nelle spese servizi del listino e nella prenotazione partono come "A carico del proprietario". <b>In parte</b>: scrivi quanto dà il proprietario (es. governante 3 h al giorno); nelle Offerte il servizio si propone intero e il cliente paga solo la differenza (al cliente non si vede). Gli altri seguono Impostazioni → Servizi.</p>
         <div class="v-srv" id="v-srv"></div>

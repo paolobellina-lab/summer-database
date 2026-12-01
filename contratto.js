@@ -177,7 +177,7 @@
       return { lingua: l, codice: cfg.codice === 'auto' ? prefix + String(nCod).padStart(2, '0') : '', villa: (cfg.nome === 'sito' && nomeSito(v)) || v.name || '', date: dataL(b.from, l) + ' – ' + dataL(b.to, l), notti: String(notti),
         leader: b.cliente || '', persone: b.ospiti ? String(b.ospiti) : '', maxOcc: String(v.guests || ''), checkio: cfg.checkio || '', inclusi: inc.join('\n'),
         totale: tot, accontoPerc: Number(cfg.acconto) || 0, acconto: acc, accontoScad: l === 'it' ? 'A vista' : 'At sight', saldo: tot != null && acc != null ? tot - acc : null, saldoScad: scad <= oggi ? (l === 'it' ? 'A vista' : 'At sight') : dataL(scad, l), deposito: dep,
-        link: v.linkSito || '', layout: [v.totalBedrooms ? v.totalBedrooms + (l === 'it' ? ' camere' : ' bedrooms') : '', v.bathrooms ? v.bathrooms + (l === 'it' ? ' bagni' : ' bathrooms') : ''].filter(Boolean).join(' · '), location: [v.location, String(v.googleMaps || '').trim()].filter(Boolean).join(' – ') }; // località e accanto il link Google Maps per intero (scheda villa)
+        link: v.linkSito || '', layout: String(v.layout || '').trim() || [v.totalBedrooms ? v.totalBedrooms + (l === 'it' ? ' camere' : ' bedrooms') : '', v.bathrooms ? v.bathrooms + (l === 'it' ? ' bagni' : ' bathrooms') : ''].filter(Boolean).join(' · '), location: [v.location, String(v.googleMaps || '').trim()].filter(Boolean).join(' – ') }; // località e accanto il link Google Maps per intero (scheda villa)
     };
     let f = Object.assign(calcolati(lingua0), salvato && salvato.campi ? salvato.campi : {});
     const cli = Object.assign({}, base.cliente || {}); if (!cli.email && off && off.email) cli.email = off.email; if (!cli.tel && off && off.telefono) cli.tel = off.telefono;
