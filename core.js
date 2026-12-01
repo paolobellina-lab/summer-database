@@ -283,11 +283,16 @@
     // le figure danno il prezzo di base (€/h × ore); l'unità moltiplica: al giorno × giorni, a settimana × settimane (coeff), a soggiorno una volta
     const gd = !oreOrarie(st, k), g = srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane }), u = srvUnita(st, k);
     // over[id].on: true/false forza la figura nell'offerta, mancante = secondo ospiti o camere
-    const righe = figureDi(st, k).filter(f => { const fz = (over[f.id] || {}).on; return fz === true || (fz !== false && q >= (Number(f.da) || 1)); }).map(f => { const o2 = over[f.id] || {}, iq = opz.noIncl ? 0 : inclQ(v, k, f.id);
-      const oreT = gd ? 1 : nOr(o2.ore, typeof f.ore === 'number' ? f.ore : null), vh = nOr(o2.vendita, typeof f.vendita === 'number' ? f.vendita : null), ah = opz.acq ? nOr(o2.acquisto, opz.acq[k + '@h:' + f.id]) : null;
+    // (v280) una figura compresa dalla scheda villa (inclusiParte.fig) c'è sempre, anche se gli ospiti non la richiederebbero; in quel caso solo la parte del proprietario, senza costo per il cliente
+    const perOsp = f => q >= (Number(f.da) || 1), daVilla = f => !opz.noIncl && inclQ(v, k, f.id) > 0;
+    const righe = figureDi(st, k).filter(f => { const fz = (over[f.id] || {}).on; return fz === true || (fz !== false && (perOsp(f) || daVilla(f))); }).map(f => { const o2 = over[f.id] || {}, iq = opz.noIncl ? 0 : inclQ(v, k, f.id);
+      const solo = (over[f.id] || {}).on !== true && !perOsp(f) && iq > 0; // presente solo perché la villa la comprende
+      const oreT0 = gd ? 1 : nOr(o2.ore, typeof f.ore === 'number' ? f.ore : null), oreT = solo && !gd && oreT0 != null ? Math.min(oreT0, iq) : oreT0;
+      const vh = nOr(o2.vendita, typeof f.vendita === 'number' ? f.vendita : null), ah = opz.acq ? nOr(o2.acquisto, opz.acq[k + '@h:' + f.id]) : null;
       // parte del proprietario: a ore = ore al giorno in meno; altrimenti giorni / settimane in meno (a soggiorno: compresa)
       const ore = !gd && oreT != null ? Math.max(0, oreT - iq) : oreT, gf = gd && iq ? srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane, _q: iq }) : g;
-      return { id: f.id, it: f.it, en: f.en, ore, oreTot: oreT, incl: iq, giorni: gf, vh, ah, v: vh != null && ore != null ? Math.round(vh * ore * gf) : null, a: ah != null && ore != null ? Math.round(ah * ore * gf) : null }; });
+      const vv = solo ? 0 : vh != null && ore != null ? Math.round(vh * ore * gf) : null, aa = solo ? 0 : ah != null && ore != null ? Math.round(ah * ore * gf) : null;
+      return { id: f.id, it: f.it, en: f.en, ore, oreTot: oreT, incl: iq, soloVilla: solo, giorni: gf, vh, ah, v: vh != null ? vv : null, a: ah != null ? aa : null }; });
     const tot = c => righe.some(r => typeof r[c] === 'number') ? righe.reduce((t, r) => t + (r[c] || 0), 0) : null;
     return { righe, ospiti: osp, camere: cam, perCamere: cc, giorn: gd, lbl: lblPrezzo(st, k), unita: u.unita, giorni: g, vendita: tot('v'), acquisto: tot('a') }; };
   // nomi delle figure attive per la mail: "Chef", "Chef and Butler", "Chef, Butler, extra Waiter and Kitchen Aid"
