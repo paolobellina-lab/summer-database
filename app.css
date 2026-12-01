@@ -1653,3 +1653,20 @@ html { overflow-x: clip; }
 @media (min-width: 701px) {
   .wrap.off-page > .head { position: sticky; top: -20px; z-index: 30; background: var(--bg); margin-top: -20px; padding-top: 20px; padding-bottom: 12px; }
 }
+/* Offerte (v279): riquadri 1–4 come bottoni in cima che aprono una finestra; riepilogo prezzi fisso */
+.off-popbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.off-popbtn { display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); cursor: pointer; font: inherit; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+.off-popbtn:hover { border-color: var(--fg); box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+.off-popn { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--navy); color: #fff; font-weight: 600; font-size: 13px; }
+.off-popt { display: flex; flex-direction: column; min-width: 0; } .off-popt b { font-size: 14px; } .off-popt small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.off-popar { margin-left: auto; color: var(--muted); }
+.off-pop-sub { font: 400 11px var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 8px; }
+dialog.off-pop { width: min(1040px, 94vw); max-height: 88vh; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+dialog.off-pop[open] { display: flex; flex-direction: column; }
+dialog.off-pop::backdrop { background: rgba(20,24,40,.35); }
+.off-pop-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex: none; }
+.off-pop-h h2 { margin: 0; }
+.off-pop-b { overflow: auto; padding: 14px 18px 18px; }
+.off-pop-b > section.card { border: 0; padding: 0; margin: 0; background: none; box-shadow: none; }
+.off-riepcard table.off-riep td:last-child, .off-riepcard table.off-riep th:last-child { white-space: nowrap; }
+@media (max-width: 1100px) { .off-popbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

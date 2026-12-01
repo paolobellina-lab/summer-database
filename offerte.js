@@ -372,8 +372,45 @@
         panes[i].appendChild(nv); if (scroll) { const pg = ed.closest('.page'); if (pg && window.matchMedia('(max-width: 700px)').matches) pg.scrollTop = Math.max(0, tb.offsetTop - 8); } };
       ed.addEventListener('click', e => { const b = e.target.closest('[data-phi]'); if (!b || !ed.contains(b)) return; vai(Number(b.dataset.phi), true); saveUI(); });
       vai(Math.min(4, Math.max(0, Number(o.phTab) || 0)), false);
+      // passando da telefono a pc (o viceversa) la pagina si ridisegna con l'impaginazione giusta
+      const mqTel = window.matchMedia('(max-width: 700px)'), tel = mqTel.matches;
+      const cambioMq = () => { if (!ed.isConnected) { mqTel.removeEventListener('change', cambioMq); return; } mqTel.removeEventListener('change', cambioMq); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+      mqTel.addEventListener('change', cambioMq);
+      // (v279) da pc e tablet: i riquadri 1–4 diventano bottoni affiancati in cima che aprono una finestra (chiusa con OK o cliccando fuori);
+      // a sinistra resta fisso il riepilogo prezzi per villa (listino, servizi inclusi, voci separate, totale)
+      if (!tel) {
+        const riep = $('#off-riep') && $('#off-riep').closest('.field');
+        const rc = document.createElement('section'); rc.className = 'card off-riepcard';
+        rc.innerHTML = '<h2>Riepilogo prezzi per villa <small class="off-pop-sub">listino, servizi inclusi e voci separate</small></h2>';
+        if (riep) { const sp = riep.querySelector(':scope > span'); if (sp) sp.remove(); rc.appendChild(riep); }
+        const voci = [[s4, 'Cliente e offerta'], [secs[0], 'Periodo'], [secs[1], 'Ville'], [secs[2], 'Servizi e inclusioni']];
+        const lng = { it: 'Italiano', en: 'English' };
+        const sub = i => { try {
+          if (i === 0) return [o.cliente || 'senza nome', lng[o.lingua] || ''].filter(Boolean).join(' · ');
+          if (i === 1) { const t = (S.TARIFFE.find(x => x.key === o.tariff) || {}).label || ''; const el = $('#off-persel'); return nP() > 1 ? `${nP()} periodi alternativi` : [t, el ? [...el.children].map(c => c.textContent.trim()).filter(Boolean).join(' · ') : ''].filter(Boolean).join(' · '); }
+          if (i === 2) return o.ville.length ? `${o.ville.length} ${o.ville.length === 1 ? 'scelta' : 'scelte'}` : 'nessuna villa scelta';
+          const n = $$('#off-srv .off-tri.st-on').length; return n ? `${n} ${n === 1 ? 'servizio' : 'servizi'} nell'offerta` : 'servizi, prezzi e inclusioni';
+        } catch (_) { return ''; } };
+        const bar = document.createElement('div'); bar.className = 'off-popbar';
+        const pops = voci.map(([sec, tit], i) => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'off-popbtn'; b.dataset.pop = i;
+          b.innerHTML = `<span class="off-popn">${i + 1}</span><span class="off-popt"><b>${esc(tit)}</b><small></small></span><span class="off-popar" aria-hidden="true">▾</span>`; bar.appendChild(b);
+          const d = document.createElement('dialog'); d.className = 'off-pop'; const h = sec.querySelector(':scope > h2');
+          const hd = document.createElement('div'); hd.className = 'off-pop-h'; hd.innerHTML = `<h2>${h ? h.innerHTML : esc(tit)}</h2><button type="button" class="btn primary" data-popok>OK</button>`; if (h) h.remove();
+          const bd = document.createElement('div'); bd.className = 'off-pop-b'; bd.appendChild(sec); d.appendChild(hd); d.appendChild(bd); left.appendChild(d);
+          d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-popok]')) d.close(); });
+          d.addEventListener('close', () => { aggSub(); o.popAperto = null; saveUI(); });
+          b.onclick = () => { aggSub(); d.showModal(); o.popAperto = i; };
+          return d; });
+        const aggSub = () => $$('.off-popbtn', bar).forEach((b, i) => { const t = b.querySelector('small'); if (t) t.textContent = sub(i); });
+        left.prepend(rc); left.prepend(bar); requestAnimationFrame(aggSub);
+        // aggiorna i riassunti mentre si lavora nelle finestre
+        let tAgg; left.addEventListener('input', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); }); left.addEventListener('click', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); });
+        ed.classList.add('off-popmode');
+      }
       // freccia in alto a destra di ogni riquadro di sinistra per compattarlo (resta solo il titolo); scelta in o.compatti
       const cmp = () => (Array.isArray(o.compatti) ? o.compatti : []);
+      if (!tel) secs.length = 0; // con le finestre la freccia per compattare non serve
       secs.forEach((x, i) => { x.classList.add('off-cmpable'); x.classList.toggle('off-cmp', cmp().includes(i));
         const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'off-cmp-btn'; bt.dataset.cmp = i;
         const tit = () => { bt.title = x.classList.contains('off-cmp') ? 'Espandi' : 'Compatta'; bt.setAttribute('aria-expanded', String(!x.classList.contains('off-cmp'))); }; tit();
