@@ -38,7 +38,7 @@
   };
   const FIRMA = 'Esmeralda Luxury Villas';
   // esito delle offerte e tipo dei contatti (salvati nei documenti di offerte/)
-  const ESITI = [['corso', 'In corso'], ['sollecitata', 'Sollecitata'], ['presa', 'Presa'], ['persa', 'Persa']];
+  const ESITI = [['corso', 'In corso'], ['sollecitata', 'Sollecitata'], ['opzione', 'In opzione'], ['presa', 'Presa'], ['persa', 'Persa']];
   const esitoDi = x => ESITI.some(e => e[0] === x.esito) ? x.esito : 'corso';
   const aperta = x => !['presa', 'persa'].includes(esitoDi(x));
   const TIPI_C = [['lead', 'Lead'], ['prospect', 'Prospect']];
@@ -1089,7 +1089,8 @@
           onSaved: bk => { const patch = { prenotazioni: Array.from(new Set((x.prenotazioni || []).concat(bk.id))) };
             const conf = (ctx.stati ? ctx.stati() : []).find(s0 => s0.key === bk.status);
             if (bk.status === 'confermato' || bk.status === 'occupato' || (conf && /conferm/i.test(conf.label))) { patch.esito = 'presa'; patch.esitoIl = new Date().toISOString(); }
-            Promise.resolve(store.updateOfferta(x.id, patch)).then(() => toast(patch.esito ? 'Prenotazione inserita: offerta segnata come presa' : 'Prenotazione inserita e collegata all\'offerta'), () => {}); } });
+            else if (bk.status === 'opzione' || (conf && /opzion/i.test(conf.label))) { patch.esito = 'opzione'; patch.esitoIl = new Date().toISOString(); }
+            Promise.resolve(store.updateOfferta(x.id, patch)).then(() => toast(patch.esito ? 'Prenotazione inserita: offerta segnata come ' + (patch.esito === 'opzione' ? 'in opzione' : 'presa') : 'Prenotazione inserita e collegata all\'offerta'), () => {}); } });
       };
       if (d.showModal) d.showModal(); else d.setAttribute('open', '');
     }
