@@ -19,7 +19,9 @@
   const VOCI_DEF = ['Pausa pranzo', 'Benzina', 'Rimborso', 'Altro'];
   const METODI = [['contanti', 'Contanti'], ['carta', 'Carta di credito'], ['bonifico', 'Bonifico']];
   const metLabel = k => (METODI.find(x => x[0] === k) || [])[1] || '';
-  const TIPI = { prelievo: 'Prelievo contanti', spesa: 'Spesa personale', riconsegna: 'Contanti riconsegnati' };
+  const TIPI = { prelievo: 'Prelievo contanti', spesa: 'Spesa personale', riconsegna: 'Contanti riconsegnati', scambio: 'Scambio contanti' };
+  // scambio contanti tra due borsellini: due movimenti con lo stesso scambioId, verso 'out' (chi dà) e 'in' (chi riceve), controparte = email dell'altro
+  const entrataBs = x => x.tipo === 'prelievo' || (x.tipo === 'scambio' && x.verso === 'in');
   // categorie degli scontrini che sono entrate (soldi incassati) e restituzione del deposito (soldi restituiti al cliente)
   const ENTRATE = ['Addebito cliente', 'Addebito proprietario'], REST = 'Restituzione deposito sicurezza';
   const vociDi = st => (Array.isArray(st && st.vociBorsellino) && st.vociBorsellino.length ? st.vociBorsellino : VOCI_DEF);
@@ -35,10 +37,12 @@
         segno: entr ? 1 : -1, importo: Number(s.importo) || 0, tipo: entr ? s.categoria + ' (incasso)' : rest ? 'Restituzione deposito' : 'Spesa villa',
         desc: [s.categoria, s.motivo].filter(Boolean).join(' · '), villa: villaN(s.villaId), pren: s.prenotazione ? s.prenotazione.cliente : (s.prenotazioneId ? '' : 'spese generali'), raw: s });
     });
+    const nomeP = e => { const a = (ctx.accScontrini ? ctx.accScontrini() || [] : []).find(z => z.email === e); return a && a.nome ? a.nome : e; };
     (bors || []).forEach(x => {
       const met = x.tipo === 'spesa' ? (x.pagamento || 'contanti') : 'contanti';
-      out.push({ id: x.id, src: 'bs', data: x.data || '', metodo: met, chi: String(x.email || '').toLowerCase(), segno: x.tipo === 'prelievo' ? 1 : -1, importo: Number(x.importo) || 0,
-        tipo: TIPI[x.tipo] || x.tipo, desc: [x.tipo === 'spesa' ? x.voce : '', x.nota].filter(Boolean).join(' · '), villa: '', pren: '', raw: x });
+      const sc = x.tipo === 'scambio' ? (x.verso === 'in' ? 'ricevuti da ' : 'dati a ') + nomeP(String(x.controparte || '').toLowerCase()) : '';
+      out.push({ id: x.id, src: 'bs', data: x.data || '', metodo: met, chi: String(x.email || '').toLowerCase(), segno: entrataBs(x) ? 1 : -1, importo: Number(x.importo) || 0,
+        tipo: TIPI[x.tipo] || x.tipo, desc: [x.tipo === 'spesa' ? x.voce : '', sc, x.nota].filter(Boolean).join(' · '), villa: '', pren: '', raw: x });
     });
     out.sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.id).localeCompare(String(b.id)));
     return { l: out, senza };
@@ -80,12 +84,13 @@
             <dt>Spese ville</dt><dd>${euro(somma(p.email, m => m.src === 'sc' && m.segno < 0))}</dd>
             <dt>Incassato</dt><dd>${euro(somma(p.email, m => m.src === 'sc' && m.segno > 0))}</dd>
             <dt>Spese personali</dt><dd>${euro(somma(p.email, m => m.src === 'bs' && m.raw.tipo === 'spesa'))}</dd>
-            <dt>Riconsegnato</dt><dd>${euro(somma(p.email, m => m.src === 'bs' && m.raw.tipo === 'riconsegna'))}</dd></dl></button>`; }).join('');
+            <dt>Riconsegnato</dt><dd>${euro(somma(p.email, m => m.src === 'bs' && m.raw.tipo === 'riconsegna'))}</dd>
+            ${cont.some(m => m.chi === p.email && m.src === 'bs' && m.raw.tipo === 'scambio') ? `<dt>Scambi (ricevuti − dati)</dt><dd>${euroS(cont.filter(m => m.chi === p.email && inPer(m) && m.src === 'bs' && m.raw.tipo === 'scambio').reduce((t, m) => t + m.segno * m.importo, 0))}</dd>` : ''}</dl></button>`; }).join('');
         let det = '';
         if (sel) {
           let run = 0; const righe = cont.filter(m => m.chi === sel).map(m => { run += m.segno * m.importo; return Object.assign({ run }, m); }).filter(m => inPer(m) && cerca(m)).reverse();
           det = `<div class="card bs-det"><div class="bs-det-h"><h2>${esc(nomeDi(sel))} · <span class="${saldo(sel) < 0 ? 'neg' : ''}">${euro(saldo(sel))} in mano</span></h2>
-            <div class="actions"><button class="btn primary" type="button" data-bn="prelievo">+ Prelievo</button><button class="btn" type="button" data-bn="spesa">+ Spesa personale</button><button class="btn" type="button" data-bn="riconsegna">+ Riconsegna</button></div></div>
+            <div class="actions"><button class="btn primary" type="button" data-bn="prelievo">+ Prelievo</button><button class="btn" type="button" data-bn="spesa">+ Spesa personale</button><button class="btn" type="button" data-bn="riconsegna">+ Riconsegna</button><button class="btn" type="button" data-bscamb>⇄ Scambia contanti</button></div></div>
             ${tabella(righe, true)}</div>`;
         } else det = ppl.length ? '<p class="note">Scegli una persona per vedere i movimenti.</p>' : '<div class="empty">Nessun concierge: abilita gli account all\'app Scontrini in Impostazioni → Account e accessi.</div>';
         corpo = `<div class="bs-cards">${cards}</div>${det}`;
@@ -99,7 +104,7 @@
       }
       root.innerHTML = `<div class="wrap">
         <div class="head"><div><h1>Borsellini</h1><div class="sub">Contanti in mano a ogni concierge, carta di credito e bonifici · note spese delle ville e spese personali</div></div>
-          <div class="actions no-print"><button class="btn" type="button" id="bs-exp">Scarica Excel</button><button class="btn" type="button" id="bs-voci">Voci delle spese personali</button></div></div>
+          <div class="actions no-print">${tab === 'contanti' ? '<button class="btn" type="button" data-bscamb>⇄ Scambia contanti</button>' : ''}<button class="btn" type="button" id="bs-exp">Scarica Excel</button><button class="btn" type="button" id="bs-voci">Voci delle spese personali</button></div></div>
         ${errB ? `<div class="warn err">Non riesco a leggere i borsellini${errB.code === 'permission-denied' ? ': pubblica le regole nuove (borsellino) nella console Firebase' : ': ' + esc(errB.message || errB)}.</div>` : ''}
         ${senza ? `<div class="warn">${senza} ${senza === 1 ? 'nota spese senza metodo di pagamento' : 'note spese senza metodo di pagamento'}: non contano qui. Correggile dalla pagina Prenotazioni scegliendo contanti, carta o bonifico.</div>` : ''}
         <div class="sp-summary" style="grid-template-columns:repeat(3,minmax(0,1fr))">
@@ -115,7 +120,8 @@
       root.querySelectorAll('[data-bt]').forEach(b => b.onclick = () => { ui.bsTab = b.dataset.bt; saveUI(); render(); });
       root.querySelectorAll('[data-bp]').forEach(b => b.onclick = () => { ui.bsChi = ui.bsChi === b.dataset.bp ? '' : b.dataset.bp; saveUI(); render(); });
       root.querySelectorAll('[data-bn]').forEach(b => b.onclick = () => apri({ tipo: b.dataset.bn, email: tab === 'contanti' ? ui.bsChi : String(store.user || '').toLowerCase(), pagamento: tab === 'contanti' ? 'contanti' : tab }));
-      root.querySelectorAll('[data-bm]').forEach(b => b.onclick = () => { const x = (bors || []).find(y => y.id === b.dataset.bm); if (x) apri(x); });
+      root.querySelectorAll('[data-bm]').forEach(b => b.onclick = () => { const x = (bors || []).find(y => y.id === b.dataset.bm); if (x) (x.tipo === 'scambio' ? scambia(x) : apri(x)); });
+      root.querySelectorAll('[data-bscamb]').forEach(b => b.onclick = () => scambia(null));
       root.querySelectorAll('[data-bf]').forEach(b => b.onclick = async () => { try { const img = await store.getFotoBors(b.dataset.bf); if (img) window.open(img, '_blank'); else toast('Foto non trovata'); } catch (e) { toast('Foto non leggibile'); } });
       const setF = (k, v) => { ui[k] = v; saveUI(); render(); };
       root.querySelector('#bs-da').onchange = e => setF('bsDa', e.target.value);
@@ -171,6 +177,47 @@
         catch (e2) { $d('#bm-ok').disabled = false; $d('#bm-msg').innerHTML = `<div class="warn err">Salvataggio non riuscito${e2 && e2.code === 'permission-denied' ? ': pubblica le regole nuove (borsellino) nella console Firebase' : ': ' + esc(e2.message || e2)}</div>`; } };
       if (d.showModal) d.showModal(); else d.setAttribute('open', '');
       setTimeout(() => { const i = $d('#bm-imp'); if (i) i.focus(); }, 50);
+    }
+    // Scambia contanti: da un borsellino a un altro (due movimenti collegati); x = uno dei due movimenti per modificarlo
+    function scambia(x) {
+      const d = dlgEl(), pp = persone(), coppia = x ? (bors || []).filter(y => y.tipo === 'scambio' && x.scambioId && y.scambioId === x.scambioId) : [];
+      const mOut = x ? (coppia.find(y => y.verso === 'out') || (x.verso === 'out' ? x : null)) : null, mIn = x ? (coppia.find(y => y.verso === 'in') || (x.verso === 'in' ? x : null)) : null;
+      const da0 = mOut ? mOut.email : mIn ? String(mIn.controparte || '') : (ui.bsChi || ''), a0 = mIn ? mIn.email : mOut ? String(mOut.controparte || '') : '';
+      [da0, a0].forEach(e => { if (e && !pp.some(p => p.email === e)) pp.push({ email: e, nome: e }); });
+      const opts = sel => '<option value="">Scegli…</option>' + pp.map(p => `<option value="${esc(p.email)}" ${p.email === sel ? 'selected' : ''}>${esc(p.nome)}</option>`).join('');
+      d.innerHTML = `<form class="dlg" id="bsc-form" autocomplete="off"><h3>${x ? 'Modifica · ' : ''}Scambia contanti</h3>
+        <p class="note">I contanti passano da un borsellino all'altro: escono da chi li dà ed entrano in chi li riceve. Il totale dei contanti in mano non cambia.</p>
+        <section class="dsec sec-cli"><h4>Da chi a chi</h4>
+          <div class="row"><label class="field"><span>Dà i contanti</span><select id="bsc-da">${opts(da0)}</select></label>
+          <button type="button" class="btn small" id="bsc-inv" title="Inverti" style="align-self:end">⇄</button>
+          <label class="field"><span>Riceve i contanti</span><select id="bsc-a">${opts(a0)}</select></label></div>
+          <div class="row"><label class="field"><span>Importo €</span><input id="bsc-imp" inputmode="decimal" required value="${x ? esc(String(x.importo).replace('.', ',')) : ''}" placeholder="0,00"></label>
+          <label class="field"><span>Data</span><input type="date" id="bsc-data" required value="${esc((x && x.data) || oggi())}"></label></div>
+          <label class="field"><span>Nota</span><input id="bsc-nota" value="${esc((x && x.nota) || '')}" placeholder="es. passaggio di consegne"></label></section>
+        <div id="bsc-msg"></div>
+        <div class="foot">${x ? '<button type="button" class="btn danger left" id="bsc-del">Elimina</button>' : ''}<button type="button" class="btn" id="bsc-no">Annulla</button><button type="submit" class="btn primary" id="bsc-ok">Salva</button></div></form>`;
+      const $d = q => d.querySelector(q), msg = t => { $d('#bsc-msg').innerHTML = `<div class="warn err">${t}</div>`; };
+      $d('#bsc-no').onclick = () => d.close();
+      $d('#bsc-inv').onclick = () => { const a = $d('#bsc-da').value; $d('#bsc-da').value = $d('#bsc-a').value; $d('#bsc-a').value = a; };
+      const tutti = () => coppia.length ? coppia : x ? [x] : [];
+      if ($d('#bsc-del')) $d('#bsc-del').onclick = async () => { if (!(await window.SDBConferma(`Eliminare lo scambio da ${euro(x.importo)}? Si tolgono tutti e due i movimenti. Non si può annullare.`, { titolo: 'Borsellini', ok: 'Elimina', danger: true }))) return;
+        try { for (const y of tutti()) await store.delMovBors(y.id, !!y.hasFoto); d.close(); toast('Scambio eliminato'); } catch (e) { msg('Non riuscito: ' + esc(e.message || e)); } };
+      $d('#bsc-form').onsubmit = async e => { e.preventDefault();
+        const da = $d('#bsc-da').value, a = $d('#bsc-a').value, importo = parseImp($d('#bsc-imp').value), data = $d('#bsc-data').value, nota = $d('#bsc-nota').value.trim();
+        if (!da || !a) return msg('Scegli chi dà e chi riceve i contanti.');
+        if (da === a) return msg('Chi dà e chi riceve devono essere due persone diverse.');
+        if (!(importo > 0)) return msg('Importo non valido.');
+        const base = { tipo: 'scambio', importo, data, nota, voce: null, pagamento: 'contanti' };
+        const dOut = Object.assign({ email: da, verso: 'out', controparte: a }, base), dIn = Object.assign({ email: a, verso: 'in', controparte: da }, base);
+        $d('#bsc-ok').disabled = true;
+        try {
+          if (x) { const sid = x.scambioId || ('s' + Date.now().toString(36));
+            if (mOut) await store.updMovBors(mOut.id, Object.assign({ scambioId: sid }, dOut)); else await store.addMovBors(Object.assign({ scambioId: sid }, dOut), null);
+            if (mIn) await store.updMovBors(mIn.id, Object.assign({ scambioId: sid }, dIn)); else await store.addMovBors(Object.assign({ scambioId: sid }, dIn), null); }
+          else { const sid = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); await store.addMovBors(Object.assign({ scambioId: sid }, dOut), null); await store.addMovBors(Object.assign({ scambioId: sid }, dIn), null); }
+          d.close(); ui.bsChi = da; saveUI(); toast(`Scambio salvato: ${euro(importo)} da ${nomeDi(da)} a ${nomeDi(a)}`); render();
+        } catch (e2) { $d('#bsc-ok').disabled = false; msg('Salvataggio non riuscito' + (e2 && e2.code === 'permission-denied' ? ': pubblica le regole nuove (borsellino) nella console Firebase' : ': ' + esc(e2.message || e2))); } };
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
     }
     function vociDlg() {
       const d = dlgEl(); let l = vociDi(ctx.data().settings || {}).slice();
