@@ -1674,3 +1674,14 @@ dialog.off-pop::backdrop { background: rgba(20,24,40,.35); }
 #off-editor.off-popmode > .off-right { display: flex; flex-direction: column; gap: 18px; }
 #off-editor.off-popmode > .off-right > .off-invbtn { flex: none; width: 100%; }
 #off-editor.off-popmode > .off-right > .off-invio { flex: 1 1 auto; min-height: 0; height: auto; }
+/* Offerte (v284): da pc la pagina resta ferma; scorrono solo il riepilogo prezzi (sinistra) e l'anteprima (destra) */
+@media (min-width: 1360px) {
+  .page:has(#off-editor.off-popmode:not([hidden])) { overflow: hidden; }
+  #off-editor.off-popmode > .off-left { position: static; overflow: hidden; gap: 18px; }
+  #off-editor.off-popmode > .off-right { position: static; }
+  #off-editor.off-popmode > .off-left > .off-popbar { flex: none; }
+  #off-editor.off-popmode > .off-left > .off-riepcard { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 0; padding-top: 0; }
+  #off-editor.off-popmode > .off-left > .off-riepcard > h2 { position: sticky; top: 0; z-index: 3; background: var(--surface); margin: 0 0 10px; padding: 16px 0 10px; border-bottom: 1px solid var(--line); }
+  #off-editor.off-popmode .off-invio { overscroll-behavior: contain; }
+}
+dialog.off-pop .off-prevbar { display: flex; justify-content: flex-start; margin-bottom: 10px; }

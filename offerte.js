@@ -409,6 +409,8 @@
         let tAgg; left.addEventListener('input', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); }); left.addEventListener('click', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); });
         { const dI = document.createElement('dialog'); dI.className = 'off-pop'; const hI = document.createElement('div'); hI.className = 'off-pop-h'; hI.innerHTML = '<h2>Invio e allegati</h2><button type="button" class="btn primary" data-popok>OK</button>';
           const bI = document.createElement('div'); bI.className = 'off-pop-b';
+          // (v284) stile della mail e Personalizza (stile, testi, firma) nella finestra di invio
+          [card.querySelector(':scope > .off-prevbar'), $('#off-pers')].forEach(x => { if (x) bI.appendChild(x); });
           [...card.querySelectorAll(':scope > .off-nv, :scope > .off-allega, :scope > .off-actions, :scope > #off-msg, :scope > .note')].forEach(x => bI.appendChild(x));
           dI.appendChild(hI); dI.appendChild(bI); right.appendChild(dI);
           const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'off-popbtn off-invbtn';
@@ -432,7 +434,9 @@
       // da pc il riquadro di destra finisce sempre dentro lo schermo, anche con la pagina tutta in alto
       const pg = ed.closest('.page') || window, mq = window.matchMedia('(min-width: 1360px)');
       const fit = () => { if (!right.isConnected) { pg.removeEventListener('scroll', fit); window.removeEventListener('resize', fit); return; }
-        if (!mq.matches) { right.style.height = ''; right.style.top = ''; return; } const hd = ed.parentElement && ed.parentElement.querySelector(':scope > .head'); right.style.top = (hd ? Math.max(0, hd.offsetHeight - 8) : 0) + 'px'; const t = right.getBoundingClientRect().top; right.style.height = Math.max(320, Math.round(window.innerHeight - Math.max(t, 0) - 20)) + 'px'; };
+        if (!mq.matches) { right.style.height = ''; right.style.top = ''; left.style.height = ''; return; }
+        if (ed.classList.contains('off-popmode')) { // (v284) pagina ferma: scorrono solo i due riquadri
+          [left, right].forEach(c => { c.style.top = ''; const t = c.getBoundingClientRect().top; c.style.height = Math.max(320, Math.round(window.innerHeight - Math.max(t, 0) - 20)) + 'px'; }); return; } const hd = ed.parentElement && ed.parentElement.querySelector(':scope > .head'); right.style.top = (hd ? Math.max(0, hd.offsetHeight - 8) : 0) + 'px'; const t = right.getBoundingClientRect().top; right.style.height = Math.max(320, Math.round(window.innerHeight - Math.max(t, 0) - 20)) + 'px'; };
       pg.addEventListener('scroll', fit, { passive: true }); window.addEventListener('resize', fit); requestAnimationFrame(fit); })();
 
     // periodi della tariffa (date del giorno di cambio predefinito)
