@@ -201,16 +201,16 @@
     const descrSel = k => { const sel = incSel(); return S.inclusioniDi(st).filter(i => i.servizio === k && sel.includes(i.id)); };
     const testiSrv = (k, v) => { if (S.isVoceKey(k)) return []; let l = descrSel(k).map(i => String((o.lingua === 'en' ? i.en : i.it) || i.it || i.en || '').trim()).filter(Boolean); const x = srvList().find(z => z.key === k);
       if (l.length && S.isOre(st, k) && figOff(k, v).length > 1) l = [srvNome(x || { key: k, label: k }, v) + ': ' + l.join(', ')];
-      return l.length ? l : S.inclusioniDi(st).some(i => i.servizio === k && String(i.it || i.en || '').trim()) ? [] : [srvNome(x || { key: k, label: k }, v)]; };
+      return l.length ? l : S.inclusioniDi(st).some(i => i.servizio === k) ? [] : [srvNome(x || { key: k, label: k }, v)]; };
     // servizio a ore con nomi diversi tra le ville scelte (capienze diverse): va sotto ogni villa, non nell'elenco comune
     const oreUguale = k => { if (!S.isOre(st, k)) return true; const vv = scelte(); const n = vv.map(v => S.nomeFigure(figOff(k, v), 'it')); return n.every(z => z === n[0]); };
     // con le ore offerte se uguali in tutte le ville scelte ("Governante 8 h/giorno")
-    const srvInclusi = () => inclTutte().filter(k => !S.isVoceKey(k) && !S.inclusioniDi(st).some(i => i.servizio === k && String(i.it || i.en || '').trim())).map(k => { const vv = scelte(), x = srvList().find(z => z.key === k) || { key: k, label: k }, n = srvNome(x, vv[0]);
+    const srvInclusi = () => inclTutte().filter(k => !S.isVoceKey(k) && !S.inclusioniDi(st).some(i => i.servizio === k)).map(k => { const vv = scelte(), x = srvList().find(z => z.key === k) || { key: k, label: k }, n = srvNome(x, vv[0]);
       const hh = vv.map(v => oreCli(k, v)), h = hh[0]; return h && hh.every(z => z === h) ? (n === x.label || h.indexOf(n) === 0 || S.isOre(st, k) ? h : `${n} (${h})`) : n; });
     // non inclusi: testo delle voci collegate (tutte) o il nome; in una villa che lo comprende per intero dalla scheda (proprietario) il servizio è compreso, non escluso
     const srvVilleScheda = k => scelte().filter(v => (v.serviziInclusi || []).includes(k)).length;
     const villaComprende = (v, k) => !!v && (v.serviziInclusi || []).includes(k) && !S.inclParte(v, k);
-    const testiEscl = k => { const l = S.inclusioniDi(st).filter(i => i.servizio === k).map(i => String((o.lingua === 'en' ? i.en : i.it) || i.it || i.en || '').trim()).filter(Boolean); const x = srvList().find(z => z.key === k); return l.length ? l : [x ? x.label : k]; };
+    const testiEscl = k => { const l = S.inclusioniDi(st).filter(i => i.servizio === k).map(i => String((o.lingua === 'en' ? i.en : i.it) || i.it || i.en || '').trim()).filter(Boolean); const x = srvList().find(z => z.key === k); return l.length ? l : S.inclusioniDi(st).some(i => i.servizio === k) ? [] : [x ? x.label : k]; };
     const txtSrv = (k, v) => srvDi(k).on ? testiSrv(k, v) : testiEscl(k);
     // testo sotto la villa: con le ore offerte, se il servizio è a ore
     const txtVilla = (k, v) => { const t = txtSrv(k, v).join(', ') || (daScheda(v, k) ? testiEscl(k).join(', ') : ''), h = oreCli(k, v), x = srvList().find(z => z.key === k); if (!h) return t; return t === srvNome(x || { key: k, label: k }, v) || (x && t === x.label) ? h : `${t} (${h})`; };

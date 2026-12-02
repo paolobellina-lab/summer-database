@@ -2124,14 +2124,19 @@ window.SDBStore.ready.then(function () {
     const GRP_ORD = ['esmeralda', 'proprietario', 'parte'];
     const GRP_TIT = { esmeralda: 'A carico di Esmeralda', proprietario: 'A carico del proprietario', parte: 'A carico del cliente' };
     const grpRow = c => `<tr class="srv-grp"><td colspan="${canAcq() ? 10 : 9}">${GRP_TIT[c]}</td></tr>`;
+    // (v289) ordine dei servizi scelto con le frecce: meta/settings.ordineServizi = [chiave] (dentro il gruppo del carico e della spunta di default; i mai spostati in ordine alfabetico dopo)
+    const srvGk = k => S.caricoSet(st, k) + (S.predefSet(st, k) ? '+' : '');
+    const srvOrdinati = () => { const ord = Array.isArray(st.ordineServizi) ? st.ordineServizi : [], pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 : i; };
+      return servizi(st.servizi, st.serviziBase || {}).slice().sort((a, b) => (GRP_ORD.indexOf(S.caricoSet(st, a.key)) - GRP_ORD.indexOf(S.caricoSet(st, b.key))) || (S.predefSet(st, b.key) - S.predefSet(st, a.key)) || (pos(a.key) - pos(b.key)) || a.label.localeCompare(b.label, 'it')); };
+    const srvVicino = (l, i, d) => { const g = srvGk(l[i].key); let j = i + d; while (j >= 0 && j < l.length && srvGk(l[j].key) !== g) j += d; return j >= 0 && j < l.length ? j : -1; };
     const drawSrv = () => {
-      const list = servizi(st.servizi, st.serviziBase || {}).slice().sort((a, b) => (GRP_ORD.indexOf(S.caricoSet(st, a.key)) - GRP_ORD.indexOf(S.caricoSet(st, b.key))) || (S.predefSet(st, b.key) - S.predefSet(st, a.key)) || a.label.localeCompare(b.label, 'it')); const giaVoce = n0 => catLibere(st).some(c => c.toLowerCase() === n0.toLowerCase());
+      const list = srvOrdinati(); const giaVoce = n0 => catLibere(st).some(c => c.toLowerCase() === n0.toLowerCase());
       const tolti = servizi(st.servizi, st.serviziBase || {}, true).filter(x => x.off && !giaVoce(x.label));
       $('#srv-list').innerHTML = list.map((x, i) => { const g = S.caricoSet(st, x.key), gh = !i || S.caricoSet(st, list[i - 1].key) !== g ? grpRow(g) : ''; const n = x.base ? srvBaseUsed(x.key) : srvUsed(x.key); const pz = prezziSrv()[x.key] || {}; const inc = pz.incluso !== false; return gh + `<tr class="srv-tr" data-sk="${esc(x.key)}" data-pk="${esc(x.key)}">
         <td class="c-nome"><input data-sl value="${esc(x.label)}" aria-label="Nome del servizio"></td>
         ${prezziTd(x.key)}
         <td class="note c-uso">${n} prenot.</td>
-        <td class="loc-act col-act">${x.base || !n ? '<button type="button" class="btn small danger" data-sd>Togli</button>' : ''}</td></tr>`; }).join('')
+        <td class="loc-act col-act"><span class="inc-act"><button type="button" class="btn small" data-smv="-1" ${srvVicino(list, i, -1) >= 0 ? '' : 'disabled'} aria-label="Sposta su">↑</button><button type="button" class="btn small" data-smv="1" ${srvVicino(list, i, 1) >= 0 ? '' : 'disabled'} aria-label="Sposta giù">↓</button>${x.base || !n ? '<button type="button" class="btn small danger" data-sd>Togli</button>' : ''}</span></td></tr>`; }).join('')
         + (tolti.length ? `<tr class="srv-tolti"><td colspan="10" class="note">Tolti: ${tolti.map(x => `${esc(x.label)} <button type="button" class="btn small" data-sr="${esc(x.key)}">Rimetti</button>`).join(' ')}</td></tr>` : '');
     };
     srvTbls.addEventListener('input', e => { const row = e.target.closest('[data-pk]'); if (!row) return; const k = row.dataset.pk;
@@ -2320,6 +2325,8 @@ window.SDBStore.ready.then(function () {
       save(); drawSrv(); drawInc(); drawCat(); toast(`${nome}: ora è un servizio (prenotazione e offerte)`); };
     $('#srv-list').addEventListener('click', e => {
       const r = e.target.closest('[data-sr]'); if (r) { const bc = JSON.parse(JSON.stringify(st.serviziBase || {})); bc[r.dataset.sr] = Object.assign({}, bc[r.dataset.sr], { off: false }); st.serviziBase = bc; save(); drawSrv(); drawInc(); drawCat(); toast('Servizio rimesso'); return; }
+      const mv = e.target.closest('[data-smv]'); if (mv) { const rw = mv.closest('[data-sk]'), l = srvOrdinati(), i = l.findIndex(x => x.key === rw.dataset.sk), j = i < 0 ? -1 : srvVicino(l, i, Number(mv.dataset.smv)); if (j < 0) return;
+        const t = l[i]; l[i] = l[j]; l[j] = t; st.ordineServizi = l.map(x => x.key); save(); drawSrv(); return; }
       const row = e.target.closest('[data-sk]'); if (!row || !e.target.closest('[data-sd]')) return; const k = row.dataset.sk;
       // i 3 di base non si cancellano: si nascondono (il campo resta nelle prenotazioni che lo avevano già)
       if (EXTRAS.some(([z]) => z === k)) { const bc = JSON.parse(JSON.stringify(st.serviziBase || {})); bc[k] = Object.assign({}, bc[k], { off: true }); st.serviziBase = bc; }
