@@ -394,9 +394,9 @@
         const bar = document.createElement('div'); bar.className = 'off-popbar';
         const pops = voci.map(([sec, tit], i) => {
           const b = document.createElement('button'); b.type = 'button'; b.className = 'off-popbtn'; b.dataset.pop = i;
-          b.innerHTML = `<span class="off-popn">${i + 1}</span><span class="off-popt"><b>${esc(tit)}</b><small></small></span><span class="off-popar" aria-hidden="true">▾</span>`; bar.appendChild(b);
+          b.innerHTML = `<span class="off-popt"><b>${esc(tit)}</b><small></small></span><span class="off-popar" aria-hidden="true">▾</span>`; bar.appendChild(b);
           const d = document.createElement('dialog'); d.className = 'off-pop'; const h = sec.querySelector(':scope > h2');
-          const hd = document.createElement('div'); hd.className = 'off-pop-h'; hd.innerHTML = `<h2>${h ? h.innerHTML : esc(tit)}</h2><button type="button" class="btn primary" data-popok>OK</button>`; if (h) h.remove();
+          const hd = document.createElement('div'); hd.className = 'off-pop-h'; hd.innerHTML = `<h2>${h ? h.innerHTML.replace(/^\s*\d+\s*·\s*/, '') : esc(tit)}</h2><button type="button" class="btn primary" data-popok>OK</button>`; if (h) h.remove();
           const bd = document.createElement('div'); bd.className = 'off-pop-b'; bd.appendChild(sec); d.appendChild(hd); d.appendChild(bd); left.appendChild(d);
           d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-popok]')) d.close(); });
           d.addEventListener('close', () => { aggSub(); o.popAperto = null; saveUI(); });
@@ -406,7 +406,7 @@
         left.prepend(rc); left.prepend(bar); requestAnimationFrame(aggSub);
         // aggiorna i riassunti mentre si lavora nelle finestre
         let tAgg; left.addEventListener('input', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); }); left.addEventListener('click', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); });
-        ed.classList.add('off-popmode');
+        ed.classList.add('off-popmode'); const h5 = card.querySelector(':scope > h2'); if (h5) h5.textContent = 'Anteprima e invio'; // niente numeri sui riquadri
       }
       // freccia in alto a destra di ogni riquadro di sinistra per compattarlo (resta solo il titolo); scelta in o.compatti
       const cmp = () => (Array.isArray(o.compatti) ? o.compatti : []);
