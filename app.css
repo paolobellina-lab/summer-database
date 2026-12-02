@@ -1671,4 +1671,6 @@ dialog.off-pop::backdrop { background: rgba(20,24,40,.35); }
 .off-riepcard table.off-riep td:last-child, .off-riepcard table.off-riep th:last-child { white-space: nowrap; }
 @media (max-width: 1100px) { .off-popbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Offerte (v282): bottone "Invio e allegati" sopra l'anteprima della mail */
-.off-invio > .off-invbtn { width: 100%; margin: 10px 0 12px; }
+#off-editor.off-popmode > .off-right { display: flex; flex-direction: column; gap: 18px; }
+#off-editor.off-popmode > .off-right > .off-invbtn { flex: none; width: 100%; }
+#off-editor.off-popmode > .off-right > .off-invio { flex: 1 1 auto; min-height: 0; height: auto; }

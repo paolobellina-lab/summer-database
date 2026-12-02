@@ -417,8 +417,8 @@
           const aggI = () => { bt.querySelector('small').textContent = subI(); }; aggI();
           bt.onclick = () => { aggI(); dI.showModal(); };
           dI.addEventListener('click', e => { if (e.target === dI || e.target.closest('[data-popok]')) dI.close(); }); dI.addEventListener('close', aggI);
-          const pv = card.querySelector('#off-anteprima'); card.insertBefore(bt, pv); }
-        ed.classList.add('off-popmode'); const h5 = card.querySelector(':scope > h2'); if (h5) h5.textContent = 'Anteprima e invio'; // niente numeri sui riquadri
+          right.insertBefore(bt, card); } // fuori dal riquadro, sopra l'anteprima, in fila con gli altri bottoni
+        ed.classList.add('off-popmode'); const h5 = card.querySelector(':scope > h2'); if (h5) h5.textContent = 'Anteprima'; // niente numeri sui riquadri
       }
       // freccia in alto a destra di ogni riquadro di sinistra per compattarlo (resta solo il titolo); scelta in o.compatti
       const cmp = () => (Array.isArray(o.compatti) ? o.compatti : []);
