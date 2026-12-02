@@ -1700,3 +1700,16 @@ dialog.off-pop .off-prevbar { display: flex; justify-content: flex-start; margin
 .off-ore-d > summary b { color: var(--fg); font-weight: 600; }
 .off-ore-d[open] > summary { margin-bottom: 6px; }
 #off-srv tr.off-ore-r > td { padding-top: 0; }
+/* Offerte (v291): colonna del nome più stretta, "Nell'offerta" più a sinistra e più larga (menu e settimane sulla stessa riga) */
+table.off-srv > thead > tr > th:first-child, #off-srv tr[data-ok] > td:first-child { width: 175px; max-width: 175px; }
+table.off-srv > thead > tr > th:last-child, #off-srv tr[data-ok] > td:last-child { width: 120px; }
+#off-srv tr[data-ok] > td:last-child input { width: 110px; }
+#off-srv tr[data-ok] > td:first-child .off-inc span { white-space: normal; }
+#off-srv .off-srv-sel { flex-wrap: wrap; column-gap: 14px; }
+#off-srv .off-ssel > span { white-space: nowrap; }
+#off-srv .off-sinl .off-ggn input, #off-srv .off-sinl input { width: 52px; }
+#off-srv .off-ssel select { max-width: 210px; }
+#off-srv .off-sinl { margin-left: 0; }
+#off-srv .off-ssel select { max-width: 185px; font-size: 12.5px; padding: 5px 6px; }
+#off-srv .off-srv-sel { column-gap: 12px; }
+#off-srv tr[data-ok] > td:last-child input { width: 118px; font-size: 13px; }
