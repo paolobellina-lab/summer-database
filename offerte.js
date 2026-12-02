@@ -129,7 +129,8 @@
     // nome o codice della villa (offerte alle agenzie senza il nome: niente link al sito, nome tolto dalle descrizioni)
     const conCod = () => o.nomeV === 'codice';
     const codOf = v => vis(v, 'codice') ? String(v.codice || '').trim() : '';
-    const nomeOff = v => conCod() && codOf(v) ? codOf(v) : 'Villa ' + String(v.name || '').replace(/^villa\s+/i, '').replace(/\b\w+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
+    const ambo = () => o.nomeV === 'entrambi'; // nome della villa + codice: come "Nome" (link, sito, brochure con il nome) e accanto al nome il codice
+    const nomeOff = v => conCod() && codOf(v) ? codOf(v) : 'Villa ' + String(v.name || '').replace(/^villa\s+/i, '').replace(/\b\w+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase()) + (ambo() && codOf(v) ? ' · ' + codOf(v) : '');
     const anonTxt = (v, t) => { t = String(t == null ? '' : t); const c = codOf(v); if (!conCod() || !c) return t;
       const n = String(v.name || '').replace(/^villa\s+/i, '').trim(); if (!n) return t; const rx = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return t.replace(new RegExp((n.length < 3 ? '\\bvilla\\s+' : '\\b(villa\\s+)?') + rx + '\\b', 'gi'), c); };
@@ -338,7 +339,7 @@
         <label class="field"><span>Firma</span><textarea id="off-firma" rows="2">${esc(o.firma || '')}</textarea></label>
         </div>
         <div class="off-prev" id="off-anteprima"><p class="note">Scegli almeno una villa per vedere l'anteprima.</p></div>
-        <div class="off-nv"><span>Nelle ville scrivi</span><div class="seg" id="off-nv"><button type="button" data-nv="nome" class="${conCod() ? '' : 'on'}">Nome della villa</button><button type="button" data-nv="codice" class="${conCod() ? 'on' : ''}">Codice</button></div><small class="note" id="off-nv-info"></small></div>
+        <div class="off-nv"><span>Nelle ville scrivi</span><div class="seg" id="off-nv"><button type="button" data-nv="nome" class="${conCod() || ambo() ? '' : 'on'}">Nome della villa</button><button type="button" data-nv="codice" class="${conCod() ? 'on' : ''}">Codice</button><button type="button" data-nv="entrambi" class="${ambo() ? 'on' : ''}">Nome villa + codice</button></div><small class="note" id="off-nv-info"></small></div>
         <div class="off-allega">
         ${store.listBrochure ? `<label class="flag off-bro"><input type="checkbox" id="off-bro" ${o.brochure ? 'checked' : ''}><span><b>Allega brochure</b><small id="off-bro-info">Scarica i PDF delle ville scelte, nella lingua dell'offerta, da trascinare nella mail.</small></span></label>` : ''}
           <label class="flag off-wb${conCod() ? ' off-dis' : ''}"><input type="checkbox" id="off-wb" ${o.linkWB && !conCod() ? 'checked' : ''} ${conCod() ? 'disabled' : ''}><span><b>Link Web Brochure</b><small>Sotto il prezzo di ogni villa che ce l'ha.</small></span></label>
@@ -349,7 +350,7 @@
           <div class="off-act"><span>WhatsApp</span><div><button type="button" class="btn off-wa" id="off-wa-txt">Messaggio</button><button type="button" class="btn off-wa" id="off-wa-pdf">PDF</button></div></div>
           <div class="off-act"><span>File</span><div><button type="button" class="btn" id="off-word">Scarica Word</button><button type="button" class="btn" id="off-pdf">Scarica PDF</button>${store.listBrochure ? '<button type="button" class="btn" id="off-bro-dl">Scarica brochure</button>' : ''}</div></div>
         </div>
-        <p class="note">Qui sopra vedi la mail come arriverà al cliente. <b>Email</b>: premi <b>Copia per email</b>, poi <b>Apri Gmail</b> e incolla nel messaggio (Ctrl+V, o ⌘V sul Mac). <b>WhatsApp → Messaggio</b>: apre la chat del cliente con l'offerta già scritta in testo. <b>WhatsApp → PDF</b>: prepara l'offerta in PDF con le foto e la invia con due righe di accompagnamento (dal telefono si allegano da soli; dal computer si trascinano dalla cartella Download, come le brochure). Cliente, lingua, testi e voci incluse si cambiano con <b>Personalizza</b>.</p>
+        <p class="note">Nell'anteprima vedi la mail come arriverà al cliente. <b>Email</b>: premi <b>Copia per email</b>, poi <b>Apri Gmail</b> e incolla nel messaggio (Ctrl+V, o ⌘V sul Mac). <b>WhatsApp → Messaggio</b>: apre la chat del cliente con l'offerta già scritta in testo. <b>WhatsApp → PDF</b>: prepara l'offerta in PDF con le foto e la invia con due righe di accompagnamento (dal telefono si allegano da soli; dal computer si trascinano dalla cartella Download, come le brochure). Cliente, lingua, testi e voci incluse si cambiano con <b>Personalizza</b>.</p>
         <div id="off-msg"></div>
       </section>
       </div>
@@ -406,6 +407,17 @@
         left.prepend(rc); left.prepend(bar); requestAnimationFrame(aggSub);
         // aggiorna i riassunti mentre si lavora nelle finestre
         let tAgg; left.addEventListener('input', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); }); left.addEventListener('click', () => { clearTimeout(tAgg); tAgg = setTimeout(aggSub, 250); });
+        { const dI = document.createElement('dialog'); dI.className = 'off-pop'; const hI = document.createElement('div'); hI.className = 'off-pop-h'; hI.innerHTML = '<h2>Invio e allegati</h2><button type="button" class="btn primary" data-popok>OK</button>';
+          const bI = document.createElement('div'); bI.className = 'off-pop-b';
+          [...card.querySelectorAll(':scope > .off-nv, :scope > .off-allega, :scope > .off-actions, :scope > #off-msg, :scope > .note')].forEach(x => bI.appendChild(x));
+          dI.appendChild(hI); dI.appendChild(bI); right.appendChild(dI);
+          const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'off-popbtn off-invbtn';
+          const subI = () => { const nv = o.nomeV === 'codice' ? 'Codice' : o.nomeV === 'entrambi' ? 'Nome villa + codice' : 'Nome della villa'; const al = [o.brochure ? 'brochure' : '', o.linkWB || o.linkWBA ? 'web brochure' : ''].filter(Boolean).join(', '); return `${nv}${al ? ' · ' + al : ''} · email, WhatsApp, Word, PDF`; };
+          bt.innerHTML = '<span class="off-popt"><b>Invio e allegati</b><small></small></span><span class="off-popar" aria-hidden="true">▾</span>';
+          const aggI = () => { bt.querySelector('small').textContent = subI(); }; aggI();
+          bt.onclick = () => { aggI(); dI.showModal(); };
+          dI.addEventListener('click', e => { if (e.target === dI || e.target.closest('[data-popok]')) dI.close(); }); dI.addEventListener('close', aggI);
+          const pv = card.querySelector('#off-anteprima'); card.insertBefore(bt, pv); }
         ed.classList.add('off-popmode'); const h5 = card.querySelector(':scope > h2'); if (h5) h5.textContent = 'Anteprima e invio'; // niente numeri sui riquadri
       }
       // freccia in alto a destra di ogni riquadro di sinistra per compattarlo (resta solo il titolo); scelta in o.compatti
@@ -578,6 +590,7 @@
     let broTok = 0;
     function updBro() { setTimeout(() => { drawRiep(); if (document.getElementById('off-srv')) drawSrv(); updBro0(); }, 0); }
     function updNv() { const el = document.getElementById('off-nv-info'); if (!el) return;
+      if (ambo()) { const manca = scelte().filter(v => !codOf(v)).map(v => v.name); el.innerHTML = 'Nome della villa e accanto il codice (es. «Villa Ambra · ADL-PRC»); link al sito, brochure e web brochure con il nome.' + (manca.length ? ` <b style="color:#b3261e">Senza codice: ${esc(manca.join(', '))}</b>` : ''); return; }
       if (!conCod()) { el.textContent = 'Con il codice (es. per le agenzie) il nome non compare: niente link al sito e nome tolto dalle descrizioni.'; return; }
       const manca = scelte().filter(v => !codOf(v)).map(v => v.name);
       el.innerHTML = manca.length ? `<b style="color:#b3261e">Senza codice (compare il nome): ${esc(manca.join(', '))}</b>` : 'Niente link al sito, nome tolto dalle descrizioni, solo brochure e web brochure anonime.'; }
@@ -1167,7 +1180,7 @@
       } catch (x) { msg(`<div class="warn err">Non riuscito: ${esc(x.message || x)}</div>`); }
       btn.disabled = false;
     });
-    $('#off-nv').addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (!b) return; o.nomeV = b.dataset.nv === 'codice' ? 'codice' : 'nome'; $$('#off-nv button').forEach(x => x.classList.toggle('on', x === b)); const wb = $('#off-wb'), wba = $('#off-wba'); wb.disabled = conCod(); wba.disabled = !conCod(); wb.checked = !!o.linkWB && !conCod(); wba.checked = !!o.linkWBA && conCod(); wb.closest('label').classList.toggle('off-dis', conCod()); wba.closest('label').classList.toggle('off-dis', !conCod()); pdfPronto = null; save(); updBro(); });
+    $('#off-nv').addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (!b) return; o.nomeV = ['codice', 'entrambi'].includes(b.dataset.nv) ? b.dataset.nv : 'nome'; $$('#off-nv button').forEach(x => x.classList.toggle('on', x === b)); const wb = $('#off-wb'), wba = $('#off-wba'); wb.disabled = conCod(); wba.disabled = !conCod(); wb.checked = !!o.linkWB && !conCod(); wba.checked = !!o.linkWBA && conCod(); wb.closest('label').classList.toggle('off-dis', conCod()); wba.closest('label').classList.toggle('off-dis', !conCod()); pdfPronto = null; save(); updBro(); });
     $('#off-wb').addEventListener('change', e => { o.linkWB = e.target.checked; save(); });
     $('#off-wba').addEventListener('change', e => { o.linkWBA = e.target.checked; save(); });
     if ($('#off-bro')) $('#off-bro').addEventListener('change', e => { o.brochure = e.target.checked; save(); updBro(); });
