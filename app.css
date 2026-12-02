@@ -1686,3 +1686,17 @@ dialog.off-pop::backdrop { background: rgba(20,24,40,.35); }
 }
 dialog.off-pop .off-prevbar { display: flex; justify-content: flex-start; margin-bottom: 10px; }
 .off-ri-l.off-incv.off-omge, .off-ri-l.off-incv.off-omge b { color: var(--accent); } /* v286 omaggio Esmeralda in oro */
+/* Offerte (v290): servizi compatti, "Chi paga" e "Al cliente" come menu sulla riga; personale in un riquadro apribile */
+.off-srv-sel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.off-ssel { display: inline-flex; align-items: center; gap: 6px; }
+.off-ssel > span { white-space: nowrap; font: 600 10.5px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.off-ssel select { min-width: 0; max-width: 240px; padding: 5px 8px; font-size: 13px; }
+.off-sinl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-left: auto; font-size: 12.5px; }
+.off-sinl .off-ospk { margin-left: 0; }
+.off-sinl .off-ospk input { width: 90px; }
+#off-srv .off-srv-who { display: block; margin-top: 4px; }
+#off-srv .off-srv-who .off-ecc { display: inline; }
+.off-ore-d > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); padding: 4px 6px; list-style-position: inside; }
+.off-ore-d > summary b { color: var(--fg); font-weight: 600; }
+.off-ore-d[open] > summary { margin-bottom: 6px; }
+#off-srv tr.off-ore-r > td { padding-top: 0; }
