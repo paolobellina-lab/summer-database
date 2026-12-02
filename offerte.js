@@ -550,8 +550,8 @@
     const quotaVilla = (v, k) => { if (!v || !(v.serviziInclusi || []).includes(k) || srvDi(k).modo !== 'pred') return 0; const pn = pienoSrv(v, k); if (typeof pn !== 'number' || pn <= 0) return 0;
       if (!S.inclParte(v, k)) return pn; const pr = prezzoSrv(v, k); return Math.max(0, pn - (typeof pr === 'number' ? pr : 0)); };
     // omaggio scelto nell'offerta (Esmeralda o proprietario): valore pieno e in rosso tutto il valore in negativo
-    const quotaOmg = (v, k) => { const m = srvDi(k).modo; if (m !== 'esmeralda' && m !== 'proprietario') return null; const pn = pienoSrv(v, k); return typeof pn === 'number' && pn > 0 ? { q: pn, lbl: m === 'esmeralda' ? 'omaggio Esmeralda' : 'omaggio proprietario' } : null; };
-    const incVillaHtml = (v, k, label) => { const om = quotaOmg(v, k), qv = om ? om.q : quotaVilla(v, k); if (!qv) return ''; return `${label ? `<div class="off-ri-l"><span>${esc(label)}</span><b>${esc(S.money(pienoSrv(v, k)))}</b></div>` : ''}<div class="off-ri-l off-incv"><span>${om ? om.lbl : 'incluso villa'}</span><b>− ${esc(S.money(qv))}</b></div>`; };
+    const quotaOmg = (v, k) => { let m = srvDi(k).modo; if ((!m || m === 'pred') && v && S.caricoDef(st, v, k, o.tariff) === 'esmeralda') m = 'esmeralda'; /* (v286) omaggio Esmeralda di norma */ if (m !== 'esmeralda' && m !== 'proprietario') return null; const pn = pienoSrv(v, k); return typeof pn === 'number' && pn > 0 ? { q: pn, lbl: m === 'esmeralda' ? 'omaggio Esmeralda' : 'omaggio proprietario' } : null; };
+    const incVillaHtml = (v, k, label) => { const om = quotaOmg(v, k), qv = om ? om.q : quotaVilla(v, k); if (!qv) return ''; return `${label ? `<div class="off-ri-l"><span>${esc(label)}</span><b>${esc(S.money(pienoSrv(v, k)))}</b></div>` : ''}<div class="off-ri-l off-incv${om && om.lbl === 'omaggio Esmeralda' ? ' off-omge' : ''}"><span>${om ? om.lbl : 'incluso villa'}</span><b>− ${esc(S.money(qv))}</b></div>`; };
     const drawRiep = () => {
       const vv = scelte();
       $('#off-riep').innerHTML = vv.length ? vv.map(v => ogniP(pi => { const pr = prezzoDi(v), et = extraTot(v), inc = srvInclVilla(v), ag = srvAparte(v), li = listinoOf(v);
@@ -563,7 +563,7 @@
         const isDef = k => S.predefSet(st, k) && S.predefSet(st, k, o.tariff) && inclVilla(v, k);
         const defL = srvList().filter(x => isDef(x.key)), defIn = defL.length ? `<div class="off-li-d">${defL.map(x => { const tolto = !srvDi(x.key).on || !inclusoPer(v, x.key);
           // (v285) compreso dalla scheda villa: valore pieno e sotto in rosso "incluso villa − X" (al posto di "· proprietario")
-          if (!tolto && S.caricoDef(st, v, x.key, o.tariff) === 'proprietario') { const h = incVillaHtml(v, x.key, x.label); if (h) return h; }
+          if (!tolto && ['proprietario', 'esmeralda'].includes(S.caricoDef(st, v, x.key, o.tariff))) { const h = incVillaHtml(v, x.key, x.label); if (h) return h; }
           return `<div class="off-ri-l${tolto ? ' off-tolto' : ''}" title="${tolto ? 'Tolto o messo a parte in questa offerta' : 'Compreso di norma'}"><span>${esc(x.label)}${tag(x.key)}</span><b>${(e0 => typeof e0 === 'number' ? esc(S.money(e0)) : '—')(prezzoSrv(v, x.key))}</b></div>`; }).join('')}</div>` : '';
         // servizi inclusi: di norma non compresi, in questa offerta nel totale unico (omaggi: valore non sommato; del cliente: prezzo sommato e modificabile)
         const sep = ag.filter(x => quotaOff(x.key) === 'separato'), agTot = ag.filter(x => quotaOff(x.key) !== 'separato');

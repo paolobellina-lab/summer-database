@@ -1685,3 +1685,4 @@ dialog.off-pop::backdrop { background: rgba(20,24,40,.35); }
   #off-editor.off-popmode .off-invio { overscroll-behavior: contain; }
 }
 dialog.off-pop .off-prevbar { display: flex; justify-content: flex-start; margin-bottom: 10px; }
+.off-ri-l.off-incv.off-omge, .off-ri-l.off-incv.off-omge b { color: var(--accent); } /* v286 omaggio Esmeralda in oro */
