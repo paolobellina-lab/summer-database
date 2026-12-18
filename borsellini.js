@@ -44,6 +44,10 @@
       out.push({ id: x.id, src: 'bs', data: x.data || '', metodo: met, chi: String(x.email || '').toLowerCase(), segno: entrataBs(x) ? 1 : -1, importo: Number(x.importo) || 0,
         tipo: TIPI[x.tipo] || x.tipo, desc: [x.tipo === 'spesa' ? x.voce : '', sc, x.nota].filter(Boolean).join(' · '), villa: '', pren: '', raw: x });
     });
+    // (v292) carta: quella salvata nella spesa, altrimenti quella assegnata oggi a chi l'ha inserita (meta/settings.carte)
+    const st = ctx.data().settings || {};
+    const ids = window.SDB.carteDi(st).map(c => c.id);
+    out.forEach(m => { if (m.metodo === 'carta') { const c = m.raw.carta || window.SDB.cartaDi(st, m.chi) || ''; m.carta = ids.includes(c) ? c : ''; } });
     out.sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.id).localeCompare(String(b.id)));
     return { l: out, senza };
   }
@@ -96,9 +100,13 @@
         corpo = `<div class="bs-cards">${cards}</div>${det}`;
       } else {
         const righe = perP.filter(m => m.metodo === tab && cerca(m)).slice().reverse();
+        const carte = window.SDB.carteDi(ctx.data().settings), nomeC = id => { const c = carte.find(x => x.id === id); return c ? c.nome : 'Senza carta assegnata'; };
+        const perCarta = new Map(); if (tab === 'carta') righe.forEach(m => perCarta.set(m.carta || '', (perCarta.get(m.carta || '') || 0) + m.segno * m.importo));
         const perVilla = new Map(); righe.forEach(m => { const k = m.villa || 'Spese personali (fuori dalle ville)'; perVilla.set(k, (perVilla.get(k) || 0) + m.segno * m.importo); });
         corpo = `<div class="card bs-det"><div class="bs-det-h"><h2>${tab === 'carta' ? 'Carta di credito' : 'Bonifici'} · uscite ${euro(uscite(tab))}${entrate(tab) ? ` · entrate ${euro(entrate(tab))}` : ''}</h2>
-            <div class="actions"><button class="btn" type="button" data-bn="spesa">+ Spesa personale</button></div></div>
+            <div class="actions">${tab === 'carta' ? '<button class="btn primary" type="button" id="bs-expc">Esporta un mese per carta</button>' : ''}<button class="btn" type="button" data-bn="spesa">+ Spesa personale</button></div></div>
+          ${perCarta.size ? `<div class="bs-pv">${[...perCarta.entries()].map(([k, v]) => `<span><b>${esc(nomeC(k))}</b> ${euroS(v)}</span>`).join('')}</div>` : ''}
+          ${tab === 'carta' && !carte.length ? '<p class="note">Nessuna carta impostata: aggiungile in Impostazioni → Carte di credito e assegna ogni concierge alla sua.</p>' : ''}
           ${perVilla.size ? `<div class="bs-pv">${[...perVilla.entries()].sort((a, b) => a[1] - b[1]).map(([k, v]) => `<span><b>${esc(k)}</b> ${euroS(v)}</span>`).join('')}</div>` : ''}
           ${tabella(righe, false)}</div>`;
       }
@@ -128,20 +136,46 @@
       root.querySelector('#bs-a').onchange = e => setF('bsA', e.target.value);
       let t; root.querySelector('#bs-q').addEventListener('input', e => { ui.bsQ = e.target.value; saveUI(); clearTimeout(t); t = setTimeout(() => { const pos = e.target.selectionStart; render(); const n = root.querySelector('#bs-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }, 200); });
       root.querySelector('#bs-voci').onclick = vociDlg;
+      if (root.querySelector('#bs-expc')) root.querySelector('#bs-expc').onclick = () => espCarta(tutti.filter(m => m.metodo === 'carta'));
       root.querySelector('#bs-exp').onclick = () => esporta(tab, tab === 'contanti' ? cont.filter(m => (!ui.bsChi || m.chi === ui.bsChi) && inPer(m) && cerca(m)) : perP.filter(m => m.metodo === tab && cerca(m)));
     }
     function tabella(righe, run) {
       if (!righe.length) return '<div class="empty">Nessun movimento per questi filtri.</div>';
-      return `<div class="tbl-wrap"><table class="prices bs-t"><thead><tr><th>Data</th><th>Movimento</th><th>Descrizione</th><th>Villa</th>${run ? '' : '<th>Inserito da</th>'}<th class="r">Importo</th>${run ? '<th class="r">In mano</th>' : ''}<th></th></tr></thead><tbody>
-        ${righe.map(m => `<tr><td>${esc(dataIt(m.data))}</td><td>${esc(m.tipo)}</td><td>${esc(m.desc)}</td><td>${esc(m.villa)}${m.pren ? ` <small class="note">${esc(m.pren)}</small>` : ''}</td>${run ? '' : `<td><small>${esc(nomeDi(m.chi))}</small></td>`}
+      return `<div class="tbl-wrap"><table class="prices bs-t"><thead><tr><th>Data</th><th>Movimento</th><th>Descrizione</th><th>Villa</th>${run ? '' : '<th>Inserito da</th>'}${ui.bsTab === 'carta' && !run ? '<th>Carta</th>' : ''}<th class="r">Importo</th>${run ? '<th class="r">In mano</th>' : ''}<th></th></tr></thead><tbody>
+        ${righe.map(m => `<tr><td>${esc(dataIt(m.data))}</td><td>${esc(m.tipo)}</td><td>${esc(m.desc)}</td><td>${esc(m.villa)}${m.pren ? ` <small class="note">${esc(m.pren)}</small>` : ''}</td>${run ? '' : `<td><small>${esc(nomeDi(m.chi))}</small></td>`}${ui.bsTab === 'carta' && !run ? `<td><small>${esc(nomeCarta(m.carta))}</small></td>` : ''}
           <td class="r ${m.segno > 0 ? 'pos' : 'neg'}">${euroS(m.segno * m.importo)}</td>${run ? `<td class="r">${euro(m.run)}</td>` : ''}
           <td class="r">${m.src === 'bs' ? `${m.raw.hasFoto ? `<button class="btn small" type="button" data-bf="${esc(m.id)}">Foto</button> ` : ''}<button class="btn small" type="button" data-bm="${esc(m.id)}">Modifica</button>` : `<a class="btn small" href="#prenotazioni-${encodeURIComponent(m.raw.prenotazioneId || ('gen|' + m.raw.villaId))}">Apri</a>`}</td></tr>`).join('')}
         </tbody></table></div>`;
     }
+    const nomeCarta = id => { const c = window.SDB.carteDi(ctx.data().settings).find(x => x.id === id); return c ? c.nome : '—'; };
+    // (v292) esportazione di un mese per una carta: CSV con le spese delle ville e le spese personali pagate con quella carta
+    function espCarta(tutte) {
+      const d = dlgEl(), carte = window.SDB.carteDi(ctx.data().settings), mese0 = oggi().slice(0, 7);
+      const senza = tutte.some(m => !m.carta);
+      d.innerHTML = `<form class="dlg" id="bec-form"><h3>Esporta un mese per carta</h3>
+        <p class="note">Un file Excel (CSV) con i movimenti pagati con la carta scelta nel mese scelto: note spese delle ville e spese personali. La carta di ogni spesa è quella assegnata a chi l'ha inserita.</p>
+        <div class="row"><label class="field"><span>Mese</span><input type="month" id="bec-mese" value="${mese0}" required></label>
+        <label class="field"><span>Carta</span><select id="bec-carta">${carte.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}${senza || !carte.length ? '<option value="">Senza carta assegnata</option>' : ''}</select></label></div>
+        <div id="bec-info" class="note"></div>
+        <div class="foot"><button type="button" class="btn" id="bec-no">Annulla</button><button type="submit" class="btn primary">Scarica Excel</button></div></form>`;
+      const $d = q => d.querySelector(q);
+      const sel = () => tutte.filter(m => String(m.data).slice(0, 7) === $d('#bec-mese').value && (m.carta || '') === $d('#bec-carta').value);
+      const info = () => { const l = sel(), u = l.filter(m => m.segno < 0).reduce((t, m) => t + m.importo, 0); $d('#bec-info').textContent = l.length ? `${l.length} ${l.length === 1 ? 'movimento' : 'movimenti'} · uscite ${euro(u)}` : 'Nessun movimento in questo mese con questa carta.'; };
+      $d('#bec-mese').onchange = info; $d('#bec-carta').onchange = info; info();
+      $d('#bec-no').onclick = () => d.close();
+      $d('#bec-form').onsubmit = e => { e.preventDefault(); const l = sel(); if (!l.length) { toast('Niente da esportare'); return; }
+        const cella = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`, nC = $d('#bec-carta').value ? nomeCarta($d('#bec-carta').value) : 'Senza carta';
+        const rows = [['Data', 'Carta', 'Persona', 'Movimento', 'Descrizione', 'Villa', 'Prenotazione', 'Importo']].concat(l.map(m => [dataIt(m.data), nC, nomeDi(m.chi), m.tipo, m.desc, m.villa, m.pren, (m.segno * m.importo).toFixed(2).replace('.', ',')]));
+        const tot = l.reduce((t, m) => t + m.segno * m.importo, 0); rows.push(['', '', '', '', '', '', 'Totale', tot.toFixed(2).replace('.', ',')]);
+        const blob = new Blob(['\ufeff' + rows.map(r => r.map(cella).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const slug = String(nC).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'carta';
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `carta-${slug}-${$d('#bec-mese').value}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); d.close(); };
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    }
     function esporta(tab, righe) {
       if (!righe.length) { toast('Niente da esportare'); return; }
       const cella = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-      const rows = [['Data', 'Metodo', 'Persona', 'Movimento', 'Descrizione', 'Villa', 'Prenotazione', 'Importo']].concat(righe.map(m => [dataIt(m.data), metLabel(m.metodo), nomeDi(m.chi), m.tipo, m.desc, m.villa, m.pren, (m.segno * m.importo).toFixed(2).replace('.', ',')]));
+      const rows = [['Data', 'Metodo', 'Carta', 'Persona', 'Movimento', 'Descrizione', 'Villa', 'Prenotazione', 'Importo']].concat(righe.map(m => [dataIt(m.data), metLabel(m.metodo), m.metodo === 'carta' ? nomeCarta(m.carta) : '', nomeDi(m.chi), m.tipo, m.desc, m.villa, m.pren, (m.segno * m.importo).toFixed(2).replace('.', ',')]));
       const blob = new Blob(['﻿' + rows.map(r => r.map(cella).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `borsellini-${tab}-${oggi()}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     }
@@ -172,6 +206,7 @@
         const chi = $d('#bm-chi').value; if (!chi) { $d('#bm-msg').innerHTML = '<div class="warn err">Scegli la persona.</div>'; return; }
         const r = d.querySelector('input[name="bm-pag"]:checked'); if (tipo === 'spesa' && !r) { $d('#bm-msg').innerHTML = '<div class="warn err">Scegli il metodo di pagamento: contanti, carta o bonifico.</div>'; return; }
         const dati = { email: chi, tipo, importo, data: $d('#bm-data').value, nota: $d('#bm-nota').value.trim(), voce: tipo === 'spesa' ? $d('#bm-voce').value : null, pagamento: tipo === 'spesa' ? r.value : 'contanti' };
+        dati.carta = dati.pagamento === 'carta' ? (x.carta || window.SDB.cartaDi(ctx.data().settings, chi)) : null;
         $d('#bm-ok').disabled = true;
         try { if (nuovo) await store.addMovBors(dati, foto); else await store.updMovBors(x.id, dati); d.close(); ui.bsChi = dati.pagamento === 'contanti' ? chi : ui.bsChi; saveUI(); toast('Salvato'); render(); }
         catch (e2) { $d('#bm-ok').disabled = false; $d('#bm-msg').innerHTML = `<div class="warn err">Salvataggio non riuscito${e2 && e2.code === 'permission-denied' ? ': pubblica le regole nuove (borsellino) nella console Firebase' : ': ' + esc(e2.message || e2)}</div>`; } };
@@ -236,5 +271,34 @@
     render();
     return { render };
   }
-  window.SDBBorsellini = { mount, movimenti, VOCI_DEF };
+  /* (v292) Impostazioni → Carte di credito: elenco delle carte (meta/settings.carte = [{ id, nome, persone: [email] }]).
+     Una carta può essere usata da più concierge; ogni concierge ha una carta sola. Le spese con carta prendono da sole la carta di chi le inserisce. */
+  function mountCarte(el, ctx) {
+    const { store, esc, toast } = ctx;
+    const ppl = () => { const p = (ctx.accScontrini() || []).map(a => ({ email: String(a.email || '').toLowerCase(), nome: a.nome || a.email })); const io = String(store.user || '').toLowerCase();
+      if (io && !p.some(x => x.email === io)) p.push({ email: io, nome: 'Io (' + io + ')' }); return p; };
+    let carte = JSON.parse(JSON.stringify(window.SDB.carteDi(ctx.data().settings)));
+    let t; const salva = () => { clearTimeout(t); t = setTimeout(() => { const s2 = JSON.parse(JSON.stringify(ctx.data().settings || {})); s2.carte = carte.map(c => ({ id: c.id, nome: String(c.nome || '').trim() || 'Carta', persone: c.persone || [] })); store.setSettings(s2); toast('Carte salvate'); }, 400); };
+    const draw = () => {
+      const p = ppl(); carte.forEach(c => (c.persone || []).forEach(e => { if (!p.some(x => x.email === e)) p.push({ email: e, nome: e + ' (non più abilitato)' }); }));
+      el.innerHTML = `<section class="card"><h2>Carte di credito</h2>
+        <p class="note">Aggiungi le carte (es. Wise) e spunta i concierge che le usano. Una carta può essere usata da più concierge, ogni concierge ha una carta sola. Quando un concierge inserisce una spesa con carta, nell'app Scontrini o qui, la spesa prende da sola la sua carta: non deve sceglierla. Le spese già inserite tengono la carta che avevano. In Borsellini → Carta di credito si esporta un mese per ogni carta.</p>
+        ${carte.length ? carte.map((c, i) => `<div class="card bs-carta" style="margin:10px 0;padding:12px 14px">
+          <div class="row" style="gap:10px;align-items:center"><label class="field" style="flex:1"><span>Nome della carta</span><input data-cn="${i}" value="${esc(c.nome || '')}" placeholder="es. Wise"></label><button type="button" class="btn small danger" data-cx="${i}">Togli</button></div>
+          <div class="field"><span>Usata da</span><div class="row" style="flex-wrap:wrap;gap:6px 16px">${p.length ? p.map(x => `<label class="cc-chk"><input type="checkbox" data-cp="${i}" value="${esc(x.email)}" ${(c.persone || []).includes(x.email) ? 'checked' : ''}> ${esc(x.nome)}</label>`).join('') : '<span class="note">Nessun account abilitato all\'app Scontrini.</span>'}</div></div></div>`).join('') : '<p class="note">Nessuna carta.</p>'}
+        <form class="loc-new" id="cc-add" autocomplete="off"><input id="cc-nome" placeholder="Nome della carta (es. Wise)"><button class="btn small">Aggiungi carta</button></form></section>`;
+      el.querySelectorAll('[data-cn]').forEach(i => i.oninput = () => { carte[+i.dataset.cn].nome = i.value; salva(); });
+      el.querySelectorAll('[data-cp]').forEach(c => c.onchange = () => { const i = +c.dataset.cp, e = c.value;
+        if (c.checked) { carte.forEach((k, j) => { if (j !== i) k.persone = (k.persone || []).filter(z => z !== e); }); carte[i].persone = [...new Set([...(carte[i].persone || []), e])]; }
+        else carte[i].persone = (carte[i].persone || []).filter(z => z !== e);
+        salva(); draw(); });
+      el.querySelectorAll('[data-cx]').forEach(b => b.onclick = async () => { const c = carte[+b.dataset.cx];
+        if (!(await window.SDBConferma(`Togliere la carta "${c.nome || 'Carta'}"? Le spese già inserite con questa carta restano, ma nell'esportazione risulteranno senza carta.`, { titolo: 'Carte di credito', ok: 'Togli', danger: true }))) return;
+        carte.splice(+b.dataset.cx, 1); salva(); draw(); });
+      el.querySelector('#cc-add').onsubmit = e => { e.preventDefault(); const n = el.querySelector('#cc-nome').value.trim(); if (!n) return;
+        carte.push({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome: n, persone: [] }); salva(); draw(); };
+    };
+    draw();
+  }
+  window.SDBBorsellini = { mount, mountCarte, movimenti, VOCI_DEF };
 })();
