@@ -224,7 +224,16 @@
     const fmtD = (iso, lang) => new Date(S.parse(iso)).toLocaleDateString(lang === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     const rangeTxt = (p, lang) => lang === 'en' ? `${fmtD(p.from, lang)} – ${fmtD(p.to, lang)}` : `dal ${fmtD(p.from, lang)} al ${fmtD(p.to, lang)}`;
     const ville = () => data().villas.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'it', { numeric: true }));
-    const perOf = v => S.periodsFor(st, v, o.tariff)[o.idx] || null;
+    /* (v293) bisettimanale "a cavallo": idx = SH + i = seconda settimana del periodo i + prima del periodo i + 1 (es. 2ª e 3ª settimana);
+       prezzo = media dei due bisettimanali, se ne manca uno la somma delle due settimane del settimanale, ND se uno dei due è ND */
+    const SH = 1000, isSh = (tar, idx) => tar === 'bisettimanale' && idx >= SH;
+    const addD = (d, n) => new Date(S.parse(d) + n * 864e5).toISOString().slice(0, 10);
+    const perAt = (v, tar, idx) => { const ps = S.periodsFor(st, v, tar); if (!isSh(tar, idx)) return ps[idx] || null;
+      const a = ps[idx - SH], b = ps[idx - SH + 1]; if (!a || !b) return null;
+      const ra = /^(.*?)\s*(\d+)ª\s*[–-]\s*(\d+)ª\s*sett\.?$/.exec(a.label || ''), rb = /^(.*?)\s*(\d+)ª\s*[–-]\s*(\d+)ª\s*sett\.?$/.exec(b.label || '');
+      const label = ra && rb ? (ra[1] === rb[1] ? `${ra[1]} ${ra[3]}ª–${rb[2]}ª sett.` : `${ra[1]} ${ra[3]}ª sett. – ${rb[1]} ${rb[2]}ª sett.`) : null;
+      return { from: addD(a.from, 7), to: addD(b.from, 7), label: label ? label + ' (a cavallo)' : `A cavallo tra ${a.label || ''} e ${b.label || ''}`, cavallo: true }; };
+    const perOf = v => perAt(v, o.tariff, o.idx);
     /* più periodi alternativi nella stessa offerta: o.periodi = [{ tariff, idx, prezzi, srvVilla }] (tutti, con quello attivo o.pAtt);
        il periodo attivo sta anche in o.tariff / o.idx / o.prezzi / o.srvVilla; conP(i, fn) esegue fn con il periodo i al posto di quello attivo */
     const nP = () => Array.isArray(o.periodi) && o.periodi.length > 1 ? o.periodi.length : 1;
@@ -242,11 +251,19 @@
     const prezzoListinoSrv = (v, k) => { const n = (S.TAR_SETT[o.tariff] || 1) * 7, pv = (v.prezziServizi || {})[k], d = (st.prezziServizi || {})[k] || {};
       const z = typeof pv === 'number' ? S.srvPrezzo(st, k, pv, n, { villa: v }) : S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, n, { villa: v }); return typeof z === 'number' ? z : 0; };
     const srvToltiListino = v => srvList().filter(x => inListinoOff(v, x.key) && (!srvDi(x.key).on || !inclusoPer(v, x.key)));
-    const listinoOf = v => { const x = S.priceAt(v, o.tariff, o.idx, 'listino'); const p = v.pricing && v.pricing[o.tariff];
+    const listinoAt = (v, ix) => { const x = S.priceAt(v, o.tariff, ix, 'listino'); const p = v.pricing && v.pricing[o.tariff];
       if (typeof x !== 'number' || !p) return x; const tolti = srvToltiListino(v); if (!tolti.length) return x;
       const meno = tolti.reduce((t, y) => t + prezzoListinoSrv(v, y.key), 0); if (!meno) return x;
-      const y = S.salePrice(p.acquisto ? p.acquisto[o.idx] : null, Object.assign({}, p, { spese: Math.max(0, (Number(p.spese) || 0) - meno) }), p.rettifica ? p.rettifica[o.idx] : 0, p.fisso ? p.fisso[o.idx] : null);
+      const y = S.salePrice(p.acquisto ? p.acquisto[ix] : null, Object.assign({}, p, { spese: Math.max(0, (Number(p.spese) || 0) - meno) }), p.rettifica ? p.rettifica[ix] : 0, p.fisso ? p.fisso[ix] : null);
       return typeof y === 'number' ? y : x; };
+    const listinoOf = v => { if (!isSh(o.tariff, o.idx)) return listinoAt(v, o.idx);
+      const i = o.idx - SH, a = listinoAt(v, i), b = listinoAt(v, i + 1); if (a === 'ND' || b === 'ND') return 'ND';
+      const arr = Number(((v.pricing || {}).bisettimanale || {}).arrotonda) || 0, tondo = n => arr > 0 ? Math.ceil(n / arr) * arr : Math.round(n);
+      if (typeof a === 'number' && typeof b === 'number') return tondo((a + b) / 2);
+      // manca un bisettimanale: le due settimane del settimanale
+      const p = perOf(v); if (!p) return null; const wk = S.periodsFor(st, v, 'settimanale');
+      const w = [p.from, addD(p.from, 7)].map(d => { const j = wk.findIndex(x => x.from === d); return j < 0 ? null : S.priceAt(v, 'settimanale', j, 'listino'); });
+      if (w.includes('ND')) return 'ND'; return w.every(z => typeof z === 'number') ? w[0] + w[1] : null; };
     const stato = v => {
       const p = perOf(v); if (!p) return 'nd';
       const pr = listinoOf(v); if (pr === 'ND') return 'nd';
@@ -260,7 +277,7 @@
     const periodoTxt1 = () => {
       const sel = ville().filter(v => o.ville.includes(v.id)); const ps = sel.map(perOf).filter(Boolean);
       const same = ps.length && ps.every(p => p.from === ps[0].from && p.to === ps[0].to);
-      const p = same ? ps[0] : baseP()[o.idx]; if (!p) return '';
+      const p = same ? ps[0] : perAt(null, o.tariff, o.idx); if (!p) return '';
       return same || o.tariff === 'settimanale' ? rangeTxt(p, o.lingua) : (p.label + ' ' + String(p.from).slice(0, 4));
     };
     // anteprima della mail, aggiornata a ogni modifica
@@ -442,34 +459,40 @@
     // periodi della tariffa (date del giorno di cambio predefinito)
     const iso = t => new Date(t).toISOString().slice(0, 10);
     const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
-    const pLab = q => { const p = S.periodsFor(st, null, q.tariff)[q.idx], t = (S.TARIFFE.find(x => x.key === q.tariff) || {}).label || ''; return p ? `${t} · ${S.dm(p.from)} → ${S.dm(p.to)}` : t; };
+    const pLab = q => { const p = perAt(null, q.tariff, q.idx), t = (S.TARIFFE.find(x => x.key === q.tariff) || {}).label || ''; return p ? `${t} · ${S.dm(p.from)} → ${S.dm(p.to)}` : t; };
     const drawTabs = () => { const el = $('#off-ptabs'); if (!el) return; syncP();
       el.innerHTML = nP() < 2 ? `<button type="button" class="btn small" data-padd title="Proponi la stessa offerta anche per un altro periodo: il cliente ne sceglie uno">+ Aggiungi un periodo alternativo</button>`
         : `<div class="seg off-pseg">${o.periodi.map((q, i) => `<button type="button" data-psel="${i}" class="${i === o.pAtt ? 'on' : ''}"><b>Periodo ${i + 1}</b><small>${esc(pLab(q))}</small><span class="off-pdel" data-pdel="${i}" title="Togli questo periodo" role="button" aria-label="Togli il periodo ${i + 1}">✕</span></button>`).join('')}</div><button type="button" class="btn small" data-padd>+ Periodo</button><small class="note">Periodi alternativi: il cliente ne sceglie uno. Si modifica quello evidenziato.</small>`; };
     const ridisegnaTutto = () => { $$('#off-tar button').forEach(x => x.classList.toggle('on', x.dataset.t === o.tariff)); drawPer(); drawList(); drawSrv(); drawRiep(); drawTexts(); save(); };
     const drawPer = () => {
       drawTabs();
-      const ps = baseP(); if (o.idx >= ps.length) o.idx = 0;
-      const p = ps[o.idx];
+      const ps = baseP(), sh = o.tariff === 'bisettimanale'; if (isSh(o.tariff, o.idx) ? o.idx - SH >= ps.length - 1 : o.idx >= ps.length) o.idx = 0;
+      const p = perAt(null, o.tariff, o.idx);
       $('#off-persel').innerHTML = p ? `<b>${esc(o.tariff === 'settimanale' ? 'Settimana ' + (o.idx + 1) : p.label)}</b><span>${esc(S.dm(p.from) + ' → ' + S.dm(p.to))}</span>` : '<span class="note">Nessun periodo</span>';
-      $('#off-prev').disabled = o.idx <= 0; $('#off-next').disabled = o.idx >= ps.length - 1;
+      $('#off-prev').disabled = posOf(o.idx) <= 0; $('#off-next').disabled = posOf(o.idx) >= maxPos();
       if (!ps.length) { $('#off-cal').innerHTML = ''; return; }
-      const idxOf = d => { for (let i = 0; i < ps.length; i++) if (ps[i].from <= d && d < ps[i].to) return i; return -1; };
+      const idxB = d => { for (let i = 0; i < ps.length; i++) if (ps[i].from <= d && d < ps[i].to) return i; return -1; };
+      // bisettimanale: clic sulla seconda settimana di un periodo = periodo a cavallo con la prima settimana del successivo
+      const idxOf = d => { const i = idxB(d); if (!sh || i < 0 || i >= ps.length - 1 || d < addD(ps[i].from, 7)) return i; return SH + i; };
+      const inSel = d => p && p.from <= d && d < p.to;
       const first = new Date(ps[0].from + 'T00:00:00Z'), last = new Date(ps[ps.length - 1].to + 'T00:00:00Z');
       let html = '';
       for (let y = first.getUTCFullYear(), m = first.getUTCMonth(); y < last.getUTCFullYear() || (y === last.getUTCFullYear() && m <= last.getUTCMonth()); m === 11 ? (y++, m = 0) : m++) {
         const start = Date.UTC(y, m, 1), n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), lead = (new Date(start).getUTCDay() + 6) % 7;
         let cells = '<i></i>'.repeat(lead);
         for (let k = 0; k < n; k++) {
-          const d = iso(start + k * 864e5), i = idxOf(d), sel = i === o.idx, out = p && d === p.to;
-          const cls = ['d', i < 0 ? 'off' : 'p' + (i % 2), sel ? 'sel' : '', sel && d === p.from ? 'first' : '', out ? 'out' : ''].filter(Boolean).join(' ');
-          cells += i < 0 && !out ? `<span class="${cls}">${k + 1}</span>` : `<button type="button" class="${cls}" data-i="${i < 0 ? o.idx : i}" title="${esc(i < 0 ? '' : ps[i].label)}">${k + 1}</button>`;
+          const d = iso(start + k * 864e5), i = idxOf(d), ib = idxB(d), sel = inSel(d), out = p && d === p.to;
+          const cls = ['d', ib < 0 ? 'off' : 'p' + (ib % 2), sel ? 'sel' : '', sel && d === p.from ? 'first' : '', out ? 'out' : ''].filter(Boolean).join(' ');
+          cells += i < 0 && !out ? `<span class="${cls}">${k + 1}</span>` : `<button type="button" class="${cls}" data-i="${i < 0 ? o.idx : i}" title="${esc(i < 0 ? '' : (perAt(null, o.tariff, i) || {}).label || '')}">${k + 1}</button>`;
         }
         html += `<div class="off-month"><div class="off-mname">${MESI[m]} ${y}</div><div class="off-wd">${['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(x => `<i>${x}</i>`).join('')}</div><div class="off-days">${cells}</div></div>`;
       }
       $('#off-cal').innerHTML = html;
     };
-    const setIdx = i => { const ps = baseP(); if (i < 0 || i >= ps.length || i === o.idx) return; o.idx = i; o.prezzi = {}; o.srvVilla = {}; drawPer(); drawList(); drawTexts(); save(); };
+    const posOf = ix => o.tariff === 'bisettimanale' ? (ix >= SH ? 2 * (ix - SH) + 1 : 2 * ix) : ix;
+    const daPos = k => o.tariff === 'bisettimanale' ? (k % 2 ? SH + (k - 1) / 2 : k / 2) : k;
+    const maxPos = () => { const n = baseP().length; return o.tariff === 'bisettimanale' ? 2 * (n - 1) : n - 1; };
+    const setIdx = i => { const ps = baseP(); if (!(isSh(o.tariff, i) ? i - SH >= 0 && i - SH < ps.length - 1 : i >= 0 && i < ps.length) || i === o.idx) return; o.idx = i; o.prezzi = {}; o.srvVilla = {}; drawPer(); drawList(); drawTexts(); save(); };
     let visibili = [];
     const drawList = () => {
       const q = (o.q || '').trim().toLowerCase();
@@ -648,8 +671,8 @@
     });
     $('#off-tar').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; o.tariff = b.dataset.t; o.idx = 0; o.prezzi = {}; o.srvVilla = {}; $$('#off-tar button').forEach(x => x.classList.toggle('on', x === b)); drawPer(); drawList(); drawTexts(); save(); });
     $('#off-cal').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) setIdx(Number(b.dataset.i)); });
-    $('#off-prev').addEventListener('click', () => setIdx(o.idx - 1));
-    $('#off-next').addEventListener('click', () => setIdx(o.idx + 1));
+    $('#off-prev').addEventListener('click', () => setIdx(daPos(posOf(o.idx) - 1)));
+    $('#off-next').addEventListener('click', () => setIdx(daPos(posOf(o.idx) + 1)));
     // seleziona / deseleziona tutte le ville dell'elenco (con i filtri di ricerca e "solo libere")
     $('#off-all').addEventListener('change', e => {
       if (e.target.checked) visibili.forEach(id => { if (!o.ville.includes(id)) o.ville.push(id); });
@@ -815,7 +838,7 @@
       // etichetta del prezzo per il periodo attivo (con più periodi sempre con le date)
       const labDi = v => { const tar = (S.TARIFFE.find(t => t.key === o.tariff) || {}).label || '';
         const tarEn = { settimanale: 'Weekly', bisettimanale: 'BiWeekly', mensile: 'Monthly', bimensile: 'Two-month' }[o.tariff] || tar;
-        const base = baseP()[o.idx], mese = base ? new Date(S.parse(base.from)).toLocaleDateString(o.lingua === 'en' ? 'en-GB' : 'it-IT', { month: 'long', timeZone: 'UTC' }) : '';
+        const base = perAt(null, o.tariff, o.idx), mese = base ? new Date(S.parse(base.from)).toLocaleDateString(o.lingua === 'en' ? 'en-GB' : 'it-IT', { month: 'long', timeZone: 'UTC' }) : '';
         const p = perOf(v), diverso = p && (nP() > 1 || (base && (p.from !== base.from || p.to !== base.to)));
         return (o.lingua === 'en' ? `${mese ? mese[0].toUpperCase() + mese.slice(1) + ' ' : ''}${tarEn} ${l.tariffa}` : `${l.tariffa} ${tar.toLowerCase()}${mese ? ' ' + mese : ''}`) + (diverso ? ' ' + rangeTxt(p, o.lingua) : ''); };
       const out = scelte().map(v => {
@@ -1133,8 +1156,8 @@
     function daOffertaAPrenotazione(x) {
       const tar = (x.stato && x.stato.tariff) || x.tariffa || o.tariff, idx = x.stato && typeof x.stato.idx === 'number' ? x.stato.idx : null;
       const multi = Array.isArray(x.periodi) && x.periodi.length > 1;
-      const vl = multi ? x.periodi.flatMap((q, pi) => (q.ville || []).map(r => { const v = data().villas.find(z => z.id === r.id); const p = v && typeof q.idx === 'number' ? S.periodsFor(st, v, q.tariffa)[q.idx] : null; return { r, v, p, pi, key: pi + '|' + r.id, occ: r.disp === false }; })).filter(z => z.v)
-        : (x.ville || []).map(r => { const v = data().villas.find(z => z.id === r.id); const p = v && idx != null ? S.periodsFor(st, v, tar)[idx] : null; return { r, v, p, pi: 0, key: '0|' + r.id }; }).filter(z => z.v);
+      const vl = multi ? x.periodi.flatMap((q, pi) => (q.ville || []).map(r => { const v = data().villas.find(z => z.id === r.id); const p = v && typeof q.idx === 'number' ? perAt(v, q.tariffa, q.idx) : null; return { r, v, p, pi, key: pi + '|' + r.id, occ: r.disp === false }; })).filter(z => z.v)
+        : (x.ville || []).map(r => { const v = data().villas.find(z => z.id === r.id); const p = v && idx != null ? perAt(v, tar, idx) : null; return { r, v, p, pi: 0, key: '0|' + r.id }; }).filter(z => z.v);
       if (!vl.length) { toast('Le ville di questa offerta non ci sono più'); return; }
       const fatte = (x.prenotazioni || []).map(id => data().bookings.find(bk => bk.id === id)).filter(Boolean);
       const stList = (ctx.stati ? ctx.stati() : []).filter(z => z.key !== 'owner');
