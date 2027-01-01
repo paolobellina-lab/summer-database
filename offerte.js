@@ -106,7 +106,7 @@
     const GG = [[1, 'L'], [2, 'M'], [3, 'M'], [4, 'G'], [5, 'V'], [6, 'S'], [0, 'D']];
     const ggSel = k => { const g = (o.srvOre[k] || {})._gg; return Array.isArray(g) ? g : [0, 1, 2, 3, 4, 5, 6]; };
     // servizi al giorno: giorni = notti + 1 (dal giorno di arrivo a quello di partenza compresi); "Solo weekend" conta i sabati e le domeniche; _n = giorni scritti a mano
-    const giorniOre = (k, pe) => { const uu = S.srvUnita(st, k); if (!uu.giornaliero && !(uu.orario && S.ggSettDi(st, k) != null)) return null; const nn = (o.srvOre[k] || {})._n; if (nn != null && nn !== '' && Number(nn) >= 0) return Number(nn); const g = ggSel(k); if (g.length === 7 || !pe || !pe.from || !pe.to) return g.length === 7 ? null : pe && pe.from && pe.to ? 0 : null; let n = 0;
+    const giorniOre = (k, pe) => { const uu = S.srvUnita(st, k); if (!uu.giornaliero && !(uu.orario && S.ggSettSet(st, k) != null)) return null; const nn = (o.srvOre[k] || {})._n; if (nn != null && nn !== '' && Number(nn) >= 0) return Number(nn); const g = ggSel(k); if (g.length === 7 || !pe || !pe.from || !pe.to) return g.length === 7 ? null : pe && pe.from && pe.to ? 0 : null; let n = 0;
       for (let d = new Date(pe.from + 'T00:00:00'), e = new Date(pe.to + 'T00:00:00'); d <= e; d.setDate(d.getDate() + 1)) if (g.includes(d.getDay())) n++; return n; };
     // servizi a settimana: settimane scritte nell'offerta (_s); vuoto = notti / 7
     // servizi a ore (senza personale): ore scritte nell'offerta (_h); vuoto = ore di norma di Impostazioni
@@ -566,7 +566,7 @@
     const tempoDi = (k, u, pe, notti) => u.giornaliero ? ggTempo(k, u, pe, notti)
         : u.settimanale ? (() => { const tot = notti != null ? Math.round(notti / 7 * 100) / 100 : null, s0 = settOre(k), f = z => String(z).replace('.', ',');
           return `<span class="off-ggn"><input data-osw="${esc(k)}" inputmode="decimal" value="${esc(s0 != null ? f(s0) : tot != null ? f(tot) : '')}" title="Settimane con il servizio: vuoto = tutto il soggiorno">sett. / ${tot != null ? f(tot) : '—'} sett.</span>`; })()
-        : u.orario ? (() => { const h0 = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; return `<span class="off-ggn"><input data-ooh="${esc(k)}" inputmode="decimal" value="${esc(h0 != null ? String(h0).replace('.', ',') : '')}" placeholder="${esc(String(hd || 1).replace('.', ','))}" title="Ore del servizio in questa offerta: vuoto = ore di norma">${S.ggSettDi(st, k) != null ? 'h al giorno' : 'h'}</span>${S.ggSettDi(st, k) != null ? ggTempo(k, u, pe, notti) : ''}`; })() : '';
+        : u.orario ? (() => { const h0 = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; return `<span class="off-ggn"><input data-ooh="${esc(k)}" inputmode="decimal" value="${esc(h0 != null ? String(h0).replace('.', ',') : '')}" placeholder="${esc(String(hd || 1).replace('.', ','))}" title="Ore del servizio in questa offerta: vuoto = ore di norma">${S.ggSettSet(st, k) != null ? 'h al giorno' : 'h'}</span>${S.ggSettSet(st, k) != null ? ggTempo(k, u, pe, notti) : ''}`; })() : '';
     const extraRow = (x, d) => { if (!d.on) return ''; const k = x.key, u = S.srvUnita(st, k), pers = S.isOre(st, k), osp = usaOspiti(k);
       if (!pers) return '';
       const v0 = scelte()[0], pe = v0 ? perOf(v0) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : null;

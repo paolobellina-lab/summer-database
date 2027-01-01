@@ -231,6 +231,8 @@
   const ggOk = g => { const n = Number(g); return n >= 1 && n < 7 ? n : null; };
   const giorniDa = (gg, notti) => { const n = Number(notti) || 0, g = ggOk(gg); return g == null ? n + 1 : Math.min(n + 1, Math.ceil(g * n / 7)); };
   const ggSettDi = (st, k) => ggOk(((((st && st.prezziServizi) || {})[k]) || {}).ggSett);
+  // giorni a settimana scritti (1–7, anche 7 = ogni giorno): per i servizi a ore vuol dire ore al giorno × giorni
+  const ggSettSet = (st, k) => { const n = Number(((((st && st.prezziServizi) || {})[k]) || {}).ggSett); return n >= 1 && n <= 7 ? n : null; };
   // compreso IN PARTE dal proprietario (scheda villa: villas.serviziInclusi + villas.inclusiParte[k] = { q } o { fig: { idFigura: q } }):
   // q nell'unità del servizio (giorni, settimane, ore in tutto; per il personale ore al giorno o giorni/settimane della figura; a soggiorno 1 = compreso);
   // il cliente paga solo la differenza. Senza inclusiParte[k] il servizio spuntato è tutto del proprietario.
@@ -244,7 +246,7 @@
       const own = pp && ggOk(pp.gg) != null ? Math.min(tot, giorniDa(pp.gg, notti)) : q; return Math.max(0, tot - own); }
     if (u.settimanale) { const sw = Math.max(0, (o.settimane != null && o.settimane !== '' ? Math.max(0, Number(o.settimane) || 0) : srvSettimane(notti)) - q); return sw <= 0 ? 0 : 1 + (sw - 1) * u.coeff; }
     // a ore (senza personale): × ore scritte nell'offerta o nella prenotazione, altrimenti le ore di norma (prezziServizi[k].ore), altrimenti 1
-    if (u.orario) { const h = nOr(o.ore, nOr(psD(st, k).ore, 1)), gs = ggSettDi(st, k); if (!(h >= 0)) return 1;
+    if (u.orario) { const h = nOr(o.ore, nOr(psD(st, k).ore, 1)), gs = ggSettSet(st, k); if (!(h >= 0)) return 1;
       // (v294) con i giorni a settimana: ore al giorno × giorni; la villa copre q ore al giorno per i suoi giorni a settimana (gg, altrimenti tutti)
       if (gs != null || gScr != null || (pp && ggOk(pp.gg) != null)) { const dd = gScr != null ? gScr : giorniDa(gs, notti), gv = pp && ggOk(pp.gg) != null ? Math.min(dd, giorniDa(pp.gg, notti)) : dd;
         return Math.max(0, h * dd - q * gv); }
@@ -361,5 +363,5 @@
   // (v292) carte di credito nominali: meta/settings.carte = [{ id, nome, persone: [email] }]; la carta di una spesa = quella della persona
   const carteDi = st => (Array.isArray(st && st.carte) ? st.carte : []).filter(c => c && c.id);
   const cartaDi = (st, email) => { const e = String(email || '').toLowerCase(); const c = carteDi(st).find(x => (x.persone || []).map(y => String(y).toLowerCase()).includes(e)); return c ? c.id : null; };
-  window.SDB = { ggOk, giorniDa, ggSettDi, carteDi, cartaDi, esclTarDi, inclParte, inclQ, lblPrezzo, oreOrarie, isGiorn, REG_GIORNO, quotaTarDi, TAR_BREVE, predefTarDi, tarDaNotti, isOre, perCamere, regolaDi, unitaDi, srvGiorni, REG_PERS, figureDi, oreCalc, nomeFigure, fasceDi, srvAdatta, srvPrezzoV, REGOLE, numCampo, predefSet, migraCarichi, voceKey, isVoceKey, voceNome, CARICHI, CARICO_LABEL, CARICO_BREVE, caricoSet, caricoDef, caricoDi, TAR_SETT, MARGINE_MIN, AGENZIA_DEF, srvUnita, srvSettimane, srvFattore, srvPrezzo, MARE, mareLivello, mareLabel, INCLUSIONI, inclusioniDi, CAMPI_SCHEDA, CAMPI_NASCOSTI_DEFAULT, nascostiDi, periodsFor, autoPeriods, autoPeriodsFor, cambioDi, STATUS_COLOR, PALETTE, inkFor, DAY, MESI, MESI_L, GG, parse, iso, addDays, diffDays, dm, dmy, TARIFFE, STATI, defaultSettings, defaultPeriods, salePrice, priceAt, emptyPricing, money, short, parseMoney, uid };
+  window.SDB = { ggOk, giorniDa, ggSettDi, ggSettSet, carteDi, cartaDi, esclTarDi, inclParte, inclQ, lblPrezzo, oreOrarie, isGiorn, REG_GIORNO, quotaTarDi, TAR_BREVE, predefTarDi, tarDaNotti, isOre, perCamere, regolaDi, unitaDi, srvGiorni, REG_PERS, figureDi, oreCalc, nomeFigure, fasceDi, srvAdatta, srvPrezzoV, REGOLE, numCampo, predefSet, migraCarichi, voceKey, isVoceKey, voceNome, CARICHI, CARICO_LABEL, CARICO_BREVE, caricoSet, caricoDef, caricoDi, TAR_SETT, MARGINE_MIN, AGENZIA_DEF, srvUnita, srvSettimane, srvFattore, srvPrezzo, MARE, mareLivello, mareLabel, INCLUSIONI, inclusioniDi, CAMPI_SCHEDA, CAMPI_NASCOSTI_DEFAULT, nascostiDi, periodsFor, autoPeriods, autoPeriodsFor, cambioDi, STATUS_COLOR, PALETTE, inkFor, DAY, MESI, MESI_L, GG, parse, iso, addDays, diffDays, dm, dmy, TARIFFE, STATI, defaultSettings, defaultPeriods, salePrice, priceAt, emptyPricing, money, short, parseMoney, uid };
 })();
