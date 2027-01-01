@@ -1428,7 +1428,7 @@ window.SDBStore.ready.then(function () {
       <section class="card"><h2>Caratteristiche</h2><div class="grid">${FIELDS.caratteristiche.map(([k, l]) => inp(k, l)).join('')}</div>
         <label class="field" style="margin-top:12px"><span>Layout (contratto) <small class="note">un testo per italiano e inglese; vuoto = camere e bagni</small></span><textarea data-k="layout" rows="3" placeholder="es. Main villa: 4 double bedrooms en suite · Guest house: 2 twin bedrooms">${esc(v.layout || '')}</textarea></label></section>
       <section class="card"><h2>Servizi compresi nel prezzo</h2>
-        <p class="note">Spunta i servizi che in questa villa sono <b>a carico del proprietario</b> (compresi nel suo prezzo). <b>Tutto</b>: nelle Offerte risultano inclusi e non si sommano, non entrano nelle spese servizi del listino e nella prenotazione partono come "A carico del proprietario". <b>In parte</b>: scrivi quanto dà il proprietario (es. governante 3 h al giorno); nelle Offerte il servizio si propone intero e il cliente paga solo la differenza (al cliente non si vede). Gli altri seguono Impostazioni → Servizi.</p>
+        <p class="note">I servizi che in questa villa dà il proprietario, con la <b>quantità compresa</b> (ore al giorno, giorni a settimana, settimane; per il personale le ore di ogni figura). Nelle Offerte, se la quantità offerta è uguale o minore, il servizio risulta compreso per intero; se è maggiore il cliente paga solo la differenza (al cliente non si vede). Campi vuoti = compreso tutto. I servizi non aggiunti seguono Impostazioni.</p>
         <div class="v-srv" id="v-srv"></div>
       </section>
       <section class="card"><h2>Contatori delle utenze</h2>
@@ -1465,20 +1465,31 @@ window.SDBStore.ready.then(function () {
       clearTimeout(saveT); $('#saved').textContent = 'Modifiche in corso…';
       saveT = setTimeout(() => { store.upsertVilla(JSON.parse(JSON.stringify(v))); $('#saved').textContent = 'Salvato'; }, 350);
     };
-    // servizi compresi: tutto o in parte (villas.inclusiParte[k] = { q } o { fig: { idFigura: q } }, nell'unità del servizio)
-    const drawVsrv = () => { const stS = settings(); $('#v-srv').innerHTML = servizi(stS.servizi).map(x => { const k = x.key, on = (v.serviziInclusi || []).includes(k), p = (v.inclusiParte || {})[k], parte = on && !!p, u = S.srvUnita(stS, k), pers = S.isOre(stS, k);
+    // (v306) servizi compresi: solo quelli aggiunti (villas.serviziInclusi), sempre con la quantità (villas.inclusiParte[k] = { q, gg } o { fig, figGg }); vuoto = tutto
+    const drawVsrv = () => { const stS = settings(), tuttiS = servizi(stS.servizi, null, true), nomeS = k => (tuttiS.find(z => z.key === k) || {}).label, inE = k => servizi(stS.servizi).some(z => z.key === k);
+      const lst = (v.serviziInclusi || []).slice();
+      const righe = lst.map(k => { const p = (v.inclusiParte || {})[k] || {}, u = S.srvUnita(stS, k), pers = S.isOre(stS, k), d = (stS.prezziServizi || {})[k] || {};
         const uni = pers ? (S.oreOrarie(stS, k) ? 'h al giorno' : u.giornaliero ? 'giorni' : u.settimanale ? 'settimane' : '') : u.orario ? 'ore' : u.giornaliero ? 'giorni' : u.settimanale ? 'settimane' : '';
         const nq = z => typeof z === 'number' ? String(z).replace('.', ',') : '';
-        // (v294) giorni a settimana coperti dal proprietario: al giorno solo i giorni, a ore ore al giorno + giorni a settimana
         const ggIn = (attr, val) => `<input data-vpg="${attr}" inputmode="numeric" value="${S.ggOk(val) != null ? val : ''}" placeholder="7" title="Vuoto o 7 = ogni giorno" ${ro ? 'disabled' : ''}> giorni a settimana`;
         const oreOr = pers && S.oreOrarie(stS, k), giornP = pers && !oreOr && u.giornaliero;
-        const campi = !parte ? '' : pers ? S.figureDi(stS, k).map(f => giornP ? `<label class="v-srv-q"><span>${esc(f.it)}</span>${ggIn(esc(k) + '|' + esc(f.id), (p.figGg || {})[f.id])}</label>`
+        const campi = pers ? S.figureDi(stS, k).map(f => giornP ? `<label class="v-srv-q"><span>${esc(f.it)}</span>${ggIn(esc(k) + '|' + esc(f.id), (p.figGg || {})[f.id])}</label>`
           : oreOr ? `<label class="v-srv-q"><span>${esc(f.it)}</span><input data-vpf="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(nq((p.fig || {})[f.id]))}" placeholder="0" ${ro ? 'disabled' : ''}> h al giorno · ${ggIn(esc(k) + '|' + esc(f.id), (p.figGg || {})[f.id])}</label>`
           : uni ? `<label class="v-srv-q"><span>${esc(f.it)}</span><input data-vpf="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(nq((p.fig || {})[f.id]))}" placeholder="0" ${ro ? 'disabled' : ''}> ${uni}</label>` : `<label class="flag v-srv-q"><input type="checkbox" data-vpc="${esc(k)}|${esc(f.id)}" ${(p.fig || {})[f.id] ? 'checked' : ''} ${ro ? 'disabled' : ''}><span>${esc(f.it)} compreso</span></label>`).join('')
           : u.giornaliero ? `<label class="v-srv-q"><span>Dà il proprietario</span>${ggIn(esc(k), p.gg)}${typeof p.q === 'number' && S.ggOk(p.gg) == null ? ` <small class="note">(prima: ${nq(p.q)} giorni in tutto)</small>` : ''}</label>`
-          : u.orario ? `<label class="v-srv-q"><span>Dà il proprietario</span><input data-vpq="${esc(k)}" inputmode="decimal" value="${esc(nq(p.q))}" placeholder="0" ${ro ? 'disabled' : ''}> ore al giorno · ${ggIn(esc(k), p.gg)}</label>`
-          : uni ? `<label class="v-srv-q"><span>Dà il proprietario</span><input data-vpq="${esc(k)}" inputmode="decimal" value="${esc(nq(p.q))}" placeholder="0" ${ro ? 'disabled' : ''}> ${uni}</label>` : '<small class="note">a soggiorno: o tutto o niente</small>';
-        return `<div class="v-srv-i${on ? ' on' : ''}"><label class="flag"><input type="checkbox" data-vsrv="${esc(k)}" ${on ? 'checked' : ''} ${ro ? 'disabled' : ''}><span><b>${esc(x.label)}</b></span></label>${on ? `<div class="seg small v-srv-m" data-vpm="${esc(k)}">${[['tutto', 'Tutto'], ['parte', 'In parte']].map(([m, l]) => `<button type="button" data-m="${m}" class="${(m === 'parte') === parte ? 'on' : ''}" ${ro ? 'disabled' : ''}>${l}</button>`).join('')}</div>${campi ? `<div class="v-srv-qs">${campi}</div>` : ''}` : ''}</div>`; }).join(''); };
+          : u.orario ? `<label class="v-srv-q"><span>Dà il proprietario</span><input data-vpq="${esc(k)}" inputmode="decimal" value="${esc(nq(p.q))}" placeholder="${typeof d.ore === 'number' ? esc(nq(d.ore)) : 'tutte'}" ${ro ? 'disabled' : ''}> ore al giorno · ${ggIn(esc(k), p.gg)}</label>`
+          : uni ? `<label class="v-srv-q"><span>Dà il proprietario</span><input data-vpq="${esc(k)}" inputmode="decimal" value="${esc(nq(p.q))}" placeholder="tutte" ${ro ? 'disabled' : ''}> ${uni}</label>` : '<small class="note">a soggiorno: compreso</small>';
+        const vuoto = !S.inclParte(v, k) && uni ? ' <small class="note v-srv-tutto">· campi vuoti = compreso tutto</small>' : '';
+        return `<div class="v-srv-i on"><span><b>${esc(nomeS(k) || k)}</b>${inE(k) ? '' : ' <small class="note">(non più tra i servizi di Impostazioni)</small>'}${vuoto}</span>${ro ? '' : `<button type="button" class="btn small v-srv-del" data-vsdel="${esc(k)}">Togli</button>`}${inE(k) ? `<div class="v-srv-qs">${campi}</div>` : ''}</div>`; }).join('');
+      const liberi = servizi(stS.servizi).filter(x => !lst.includes(x.key));
+      $('#v-srv').innerHTML = (righe || '<p class="note">Nessun servizio compreso.</p>')
+        + (ro || !liberi.length ? '' : `<p class="v-srv-add"><select id="v-srv-sel" aria-label="Servizio da aggiungere"><option value="">Scegli un servizio…</option>${liberi.map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select> <button type="button" class="btn small" id="v-srv-addb">+ Aggiungi servizio compreso</button></p>`); };
+    // aggiunto come compreso: parte con i valori di Impostazioni (ore di norma, giorni a settimana, ore delle figure di base), poi restano fissi
+    const vsrvNuovo = k => { const stS = settings(), d = (stS.prezziServizi || {})[k] || {}, u = S.srvUnita(stS, k), p = {};
+      if (S.isOre(stS, k)) { if (S.oreOrarie(stS, k)) { p.fig = {}; S.figureDi(stS, k).filter(f => (Number(f.da) || 1) <= 1 && typeof f.ore === 'number').forEach(f => { p.fig[f.id] = f.ore; }); if (!Object.keys(p.fig).length) delete p.fig; } }
+      else if (u.orario) { if (typeof d.ore === 'number') p.q = d.ore; if (S.ggOk(d.ggSett) != null) p.gg = d.ggSett; }
+      else if (u.giornaliero) { if (S.ggOk(d.ggSett) != null) p.gg = d.ggSett; }
+      return p; };
     drawVsrv();
     // contatori delle utenze: villas.contatori = [{ id, nome, tipo: 'luce'|'acqua'|'gas', numero, addebita }]
     const TIPI_CONT = [['luce', 'Elettricità (kWh)'], ['acqua', 'Acqua (m³)'], ['gas', 'Gas (m³)']];
@@ -1498,17 +1509,22 @@ window.SDBStore.ready.then(function () {
     $('#v-cont').addEventListener('change', e => { const f = e.target.closest('[data-cf]'); if (!f) return; const c = v.contatori[Number(f.closest('[data-ci]').dataset.ci)]; if (!c) return;
       const k = f.dataset.cf; c[k] = k === 'addebita' ? f.checked : f.value.trim(); if (k === 'addebita') drawCont(); save(); });
     const vsrvSalva = () => { applicaSpese(v); save(); if ($('#prices')) drawPrices(); };
-    $('#v-srv').addEventListener('change', e => { const c = e.target.closest('[data-vsrv]'); if (c) { v.serviziInclusi = $$('[data-vsrv]').filter(x => x.checked).map(x => x.dataset.vsrv); if (!c.checked && v.inclusiParte) delete v.inclusiParte[c.dataset.vsrv]; drawVsrv(); vsrvSalva(); return; }
-      const fc = e.target.closest('[data-vpc]'); if (fc) { const [k, id] = fc.dataset.vpc.split('|'), p = v.inclusiParte[k]; p.fig = p.fig || {}; if (fc.checked) p.fig[id] = 1; else delete p.fig[id]; vsrvSalva(); return; }
-      const gq = e.target.closest('[data-vpg]'); if (gq) { const [k, id] = gq.dataset.vpg.split('|'), p = v.inclusiParte[k], z = Number(String(gq.value).replace(/\D/g, '')), val = z >= 1 && z < 7 ? z : null;
+    const vpP = k => { v.inclusiParte = v.inclusiParte || {}; return (v.inclusiParte[k] = v.inclusiParte[k] || {}); };
+    $('#v-srv').addEventListener('change', e => {
+      const fc = e.target.closest('[data-vpc]'); if (fc) { const [k, id] = fc.dataset.vpc.split('|'), p = vpP(k); p.fig = p.fig || {}; if (fc.checked) p.fig[id] = 1; else delete p.fig[id]; vsrvSalva(); return; }
+      const gq = e.target.closest('[data-vpg]'); if (gq) { const [k, id] = gq.dataset.vpg.split('|'), p = vpP(k), z = Number(String(gq.value).replace(/\D/g, '')), val = z >= 1 && z < 7 ? z : null;
         if (id) { p.figGg = p.figGg || {}; if (val == null) delete p.figGg[id]; else p.figGg[id] = val; } else if (val == null) delete p.gg; else { p.gg = val; if (S.srvUnita(settings(), k).giornaliero) delete p.q; }
         vsrvSalva(); return; }
       const q = e.target.closest('[data-vpq],[data-vpf]'); if (!q) return; const n = String(q.value).trim().replace(',', '.'), val = n !== '' && Number(n) >= 0 ? Number(n) : null;
-      if (q.dataset.vpq) { const p = v.inclusiParte[q.dataset.vpq]; if (val == null) delete p.q; else p.q = val; }
-      else { const [k, id] = q.dataset.vpf.split('|'), p = v.inclusiParte[k]; p.fig = p.fig || {}; if (val == null) delete p.fig[id]; else p.fig[id] = val; }
+      if (q.dataset.vpq) { const p = vpP(q.dataset.vpq); if (val == null) delete p.q; else p.q = val; }
+      else { const [k, id] = q.dataset.vpf.split('|'), p = vpP(k); p.fig = p.fig || {}; if (val == null) delete p.fig[id]; else p.fig[id] = val; }
       vsrvSalva(); });
-    $('#v-srv').addEventListener('click', e => { const b = e.target.closest('[data-vpm] button'); if (!b) return; const k = b.closest('[data-vpm]').dataset.vpm; v.inclusiParte = v.inclusiParte || {};
-      if (b.dataset.m === 'parte') v.inclusiParte[k] = v.inclusiParte[k] || {}; else delete v.inclusiParte[k]; drawVsrv(); vsrvSalva(); });
+    $('#v-srv').addEventListener('click', async e => {
+      if (e.target.closest('#v-srv-addb')) { const k = $('#v-srv-sel').value; if (!k) { toast('Scegli un servizio'); return; }
+        v.serviziInclusi = (v.serviziInclusi || []).concat([k]); const p = vsrvNuovo(k); v.inclusiParte = v.inclusiParte || {}; if (Object.keys(p).length) v.inclusiParte[k] = p; else delete v.inclusiParte[k]; drawVsrv(); vsrvSalva(); return; }
+      const dl = e.target.closest('[data-vsdel]'); if (!dl) return; const k = dl.dataset.vsdel;
+      if (!(await window.SDBConferma('Togliere il servizio dai compresi della villa?', { titolo: 'Togliere il servizio?', ok: 'Togli', danger: true }))) return;
+      v.serviziInclusi = (v.serviziInclusi || []).filter(x => x !== k); if (v.inclusiParte) delete v.inclusiParte[k]; drawVsrv(); vsrvSalva(); });
     $$('[data-k]').forEach(el => el.addEventListener('input', () => {
       v[el.dataset.k] = el.value;
       if (el.dataset.k === 'name') $('#v-title').textContent = el.value || 'Senza nome';
@@ -1575,10 +1591,21 @@ window.SDBStore.ready.then(function () {
         else if (el.dataset.vsl) { k = el.dataset.vsl; const o = svK(k); o.loc = o.loc || {}; put(o.loc, String(v.location || '').trim().toUpperCase()); }
         else if (el.dataset.vsf) { const [k0, da] = el.dataset.vsf.split('|'); k = k0; const o = svK(k); o.fasce = o.fasce || {}; put(o.fasce, da); }
         else if (el.dataset.vsg) { const [k0, id, c] = el.dataset.vsg.split('|'); k = k0; const o = svK(k); o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); }
+        else if (el.dataset.vtv) { const [k0, id, c] = el.dataset.vtv.split('|'); k = k0; const o = svK(k); if (id) { o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); } else put(o, c); }
         else return;
         const pr = $(`[data-vspr="${CSS.escape(k)}"]`, box); if (pr) pr.textContent = prova(k);
         if (applicaSpese(v)) { per.forEach((_, i) => upd(i)); const sv = $('.sp-auto-v', box); if (sv) sv.textContent = S.money(v.pricing[t].spese) || '0 €'; } save();
       });
+      const spB = $('.v-srvp-box', box); if (spB) { const svK2 = k => { v.srvVilla = Object.assign({}, v.srvVilla); v.srvVilla[k] = JSON.parse(JSON.stringify(v.srvVilla[k] || {})); return v.srvVilla[k]; };
+        const rif = () => { applicaSpese(v); save(); drawPrices(); };
+        spB.addEventListener('change', e => { const c = e.target.closest('[data-vtt]'); if (!c) return; const [k, f] = c.dataset.vtt.split('|'), o = svK2(k); if (c.checked) o[f] = true; else delete o[f]; rif(); });
+        spB.addEventListener('click', async e => {
+          if (e.target.closest('#v-srvp-addb')) { const k = $('#v-srvp-sel', box).value; if (!k) { toast('Scegli un servizio'); return; } svK2(k); rif(); return; }
+          const dl = e.target.closest('[data-vsdel2]'); if (!dl) return; const k = dl.dataset.vsdel2;
+          if (!(await window.SDBConferma('Togliere il servizio a pagamento della villa? I suoi prezzi e tetti si cancellano e vale di nuovo Impostazioni.', { titolo: 'Togliere il servizio?', ok: 'Togli', danger: true }))) return;
+          if (v.srvVilla) { v.srvVilla = Object.assign({}, v.srvVilla); delete v.srvVilla[k]; } if (v.prezziServizi) { v.prezziServizi = Object.assign({}, v.prezziServizi); delete v.prezziServizi[k]; }
+          if (v.pricing && v.pricing.srvAcq) { v.pricing = Object.assign({}, v.pricing); v.pricing.srvAcq = Object.assign({}, v.pricing.srvAcq); Object.keys(v.pricing.srvAcq).forEach(z => { if (z === k || z.indexOf(k + '@') === 0) delete v.pricing.srvAcq[z]; }); }
+          rif(); }); }
       const pm = $('#p-perm', box);
       if (pm) pm.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -1625,34 +1652,42 @@ window.SDBStore.ready.then(function () {
         ${srvPrezziHtml(true)}`;
       $('#p-tabs', box).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; villaTab = b.dataset.t; drawPrices(); });
     }
-    // servizi non compresi nel prezzo: prezzo di vendita per questa villa (vuoto = predefinito di Impostazioni). Le Offerte lo usano.
+    // (v306) servizi a pagamento con condizioni della villa: solo quelli aggiunti (srvVilla[k] presente o prezzi della villa scritti);
+    // prezzo della villa (acquisto a sinistra, vendita a destra; vuoto = Impostazioni) e, con le spunte, tetto minimo / massimo nell'unità del servizio
+    function srvAgg(k) { const SV = v.srvVilla || {}, PV = v.prezziServizi || {}, VA = (v.pricing && v.pricing.srvAcq) || {}; return !!SV[k] || typeof PV[k] === 'number' || Object.keys(VA).some(z => z === k || z.indexOf(k + '@') === 0); }
+    // unità dei tetti: null = senza tetti (a soggiorno, personale a settimana / a soggiorno)
+    function tettoUn(k) { const u = S.srvUnita(st, k); if (S.isOre(st, k)) return S.oreOrarie(st, k) ? 'h/giorno' : u.giornaliero ? 'giorni' : null;
+      return u.orario ? (S.ggSettSet(st, k) != null ? 'h/giorno' : 'ore') : u.giornaliero ? 'giorni' : u.settimanale ? 'settimane' : null; }
     function srvPrezziHtml(sola) {
-      // (v297) stessi campi di Impostazioni → Servizi (acquisto a sinistra, vendita a destra); in grigio il valore di Impostazioni, vuoto = quello
-      const l = servizi(st.servizi).filter(x => !(v.serviziInclusi || []).includes(x.key) || S.inclParte(v, x.key));
-      if (!l.length) return '';
+      const tutti = servizi(st.servizi), l = tutti.filter(x => srvAgg(x.key)), liberi = tutti.filter(x => !srvAgg(x.key));
+      if (!l.length && (sola || !liberi.length)) return '';
       const acq = canAcq(), AG = data().serviziAcquisto || {}, VA = (v.pricing && v.pricing.srvAcq) || {}, SV = v.srvVilla || {}, PV = v.prezziServizi || {};
       const loc = String(v.location || '').trim().toUpperCase(), n2 = x => typeof x === 'number' ? fmtIn(x) : '', dec = x => typeof x === 'number' ? String(x).replace('.', ',') : '';
       const cel = (attr, val, ph, d) => sola ? `<td class="num">${typeof val === 'number' ? (d ? dec(val) : S.money(val)) : `<span class="note">${ph === '' ? '—' : esc(ph)}</span>`}</td>`
         : `<td class="num"><input ${attr} inputmode="decimal" value="${esc(d ? dec(val) : n2(val))}" placeholder="${esc(ph === '' ? '—' : ph)}"></td>`;
       const vuota = '<td></td>';
       const UN = { soggiorno: 'a soggiorno', settimana: 'a settimana', giorno: 'al giorno', ore: 'a ore' };
-      const righe = l.map(x => { const k = x.key, d = (st.prezziServizi || {})[k] || {}, u = S.srvUnita(st, k), pers = S.isOre(st, k), r = S.regolaDi(st, k), o = SV[k] || {};
+      const righe = l.map(x => { const k = x.key, d = (st.prezziServizi || {})[k] || {}, u = S.srvUnita(st, k), pers = S.isOre(st, k), r = S.regolaDi(st, k), o = SV[k] || {}, tu = tettoUn(k);
         const conGg = u.giornaliero || u.orario, desc = [UN[u.unita] || '', conGg ? (S.soloNotti(st, k) ? 'solo notti' : 'notti + 1') : '', r && r.tipo ? ((S.REGOLE.find(z => z[0] === r.tipo) || [])[1] || '') : ''].filter(Boolean).join(' · ');
-        const pr = prova(k), rows = [];
-        const hdr = `<tr class="vsp-h"><td colspan="${acq ? 5 : 4}"><b>${esc(x.label)}</b> <small class="note">${esc(desc)}</small><span class="vsp-pr" data-vspr="${esc(k)}">${pr}</span></td></tr>`;
-        const riga = (lbl, a, vd, ore, gg) => `<tr><td class="vsp-l">${lbl}</td>${acq ? a : ''}${vd}${ore || vuota}${gg || vuota}</tr>`;
-        if (pers) S.figureDi(st, k).forEach(f => { const z = (o.fig || {})[f.id] || {}, oreOr = S.oreOrarie(st, k);
-          rows.push(riga(esc(f.it || f.en || 'Figura') + ` <small class="note">${f.da > 1 ? 'da ' + f.da : ''} ${esc(S.lblPrezzo(st, k))}</small>`, cel(`data-va="${esc(k + '@h:' + f.id)}"`, VA[k + '@h:' + f.id], n2(AG[k + '@h:' + f.id])), cel(`data-vsg="${esc(k)}|${esc(f.id)}|vendita"`, z.vendita, n2(f.vendita)),
-            oreOr ? cel(`data-vsg="${esc(k)}|${esc(f.id)}|ore" data-dec`, z.ore, dec(f.ore), true) : '', u.giornaliero ? cel(`data-vsg="${esc(k)}|${esc(f.id)}|gg" data-dec`, z.gg, f.gg ? String(f.gg) : '7', true) : '')); });
-        else { rows.push(riga('Prezzo normale', cel(`data-va="${esc(k)}"`, VA[k], n2(AG[k])), cel(`data-vsp="${esc(k)}"`, PV[k], n2(d.vendita)),
-            u.orario ? cel(`data-vso="${esc(k)}|ore" data-dec`, o.ore, dec(d.ore) || '1', true) : '', conGg ? cel(`data-vso="${esc(k)}|ggSett" data-dec`, o.ggSett, d.ggSett ? String(d.ggSett) : (u.orario ? '' : '7'), true) : ''));
+        const mnOn = !!(tu && o.minOn), mxOn = !!(tu && o.maxOn);
+        const spunte = !tu ? '' : sola ? [mnOn ? 'tetto minimo' : '', mxOn ? 'tetto massimo' : ''].filter(Boolean).map(t => `<small class="note"> · ${t}</small>`).join('')
+          : `<span class="vsp-tt"><label class="flag"><input type="checkbox" data-vtt="${esc(k)}|minOn" ${mnOn ? 'checked' : ''}><span>Tetto minimo</span></label><label class="flag"><input type="checkbox" data-vtt="${esc(k)}|maxOn" ${mxOn ? 'checked' : ''}><span>Tetto massimo</span></label></span>`;
+        const hdr = `<tr class="vsp-h"><td colspan="${(acq ? 4 : 3) + 1}"><b>${esc(x.label)}</b> <small class="note">${esc(desc)}</small>${spunte}<span class="vsp-pr" data-vspr="${esc(k)}">${prova(k)}</span>${sola ? '' : `<button type="button" class="btn small vsp-del" data-vsdel2="${esc(k)}">Togli</button>`}</td></tr>`;
+        // colonne: voce · acquisto · vendita · minimo · massimo (solo con la spunta)
+        const tt = (z, fid) => [['min', mnOn], ['max', mxOn]].map(([c, on]) => on ? cel(`data-vtv="${esc(k)}|${esc(fid || '')}|${c}" data-dec`, z[c], tu, true) : vuota).join('');
+        const riga = (lbl, a, vd, t) => `<tr><td class="vsp-l">${lbl}</td>${acq ? a : ''}${vd}${t || vuota + vuota}</tr>`;
+        const rows = [];
+        if (pers) S.figureDi(st, k).forEach(f => { const z = (o.fig || {})[f.id] || {};
+          rows.push(riga(esc(f.it || f.en || 'Figura') + ` <small class="note">${f.da > 1 ? 'da ' + f.da : ''} ${esc(S.lblPrezzo(st, k))}</small>`, cel(`data-va="${esc(k + '@h:' + f.id)}"`, VA[k + '@h:' + f.id], n2(AG[k + '@h:' + f.id])), cel(`data-vsg="${esc(k)}|${esc(f.id)}|vendita"`, z.vendita, n2(f.vendita)), tt(z, f.id))); });
+        else { rows.push(riga('Prezzo normale', cel(`data-va="${esc(k)}"`, VA[k], n2(AG[k])), cel(`data-vsp="${esc(k)}"`, PV[k], n2(d.vendita)), tt(o)));
           if (Object.keys(d.loc || {}).length || Object.keys(o.loc || {}).length || Object.keys(AG).some(z => z.indexOf(k + '@loc:') === 0)) rows.push(riga('Prezzo a ' + esc(loc || '(località della villa)'), loc ? cel(`data-va="${esc(k + '@loc:' + loc)}"`, VA[k + '@loc:' + loc], n2(AG[k + '@loc:' + loc])) : vuota, loc ? cel(`data-vsl="${esc(k)}"`, (o.loc || {})[loc], n2(((d.loc || {})[loc] || {}).vendita)) : vuota));
           if (r && r.tipo && r.tipo.indexOf('gruppi') === 0) rows.push(riga('Gruppi di ' + (/Ospiti$/.test(r.tipo) ? 'ospiti' : 'camere'), vuota, cel(`data-vso="${esc(k)}|n" data-dec`, o.n, r.n ? String(r.n) : '', true)));
           if (r && r.tipo && r.tipo.indexOf('fasce') === 0) S.fasceDi(r).forEach(f => rows.push(riga(`da ${f.da}${f.a != null ? ' a ' + f.a : ' e oltre'} ${/Ospiti$/.test(r.tipo) ? 'ospiti' : 'camere'}`, cel(`data-va="${esc(k + '@f:' + f.da)}"`, VA[k + '@f:' + f.da], n2(AG[k + '@f:' + f.da])), cel(`data-vsf="${esc(k)}|${f.da}"`, (o.fasce || {})[f.da], n2(f.vendita))))); }
         return hdr + rows.join(''); }).join('');
-      return `<div class="v-sub"><h3>Servizi non compresi nel prezzo</h3>
-        <p class="note">Valori di ogni servizio per questa villa, come in Impostazioni → Servizi e inclusioni. In grigio il valore di Impostazioni: vuoto = vale quello. Valgono per listino, Offerte e prenotazioni. A destra la prova su 7 notti con la capienza della villa.</p>
-        <div class="tbl-wrap"><table class="prices v-srvp"><thead><tr><th>Voce</th>${acq ? '<th class="num">Acquisto €</th>' : ''}<th class="num">Vendita €</th><th class="num">Ore al giorno</th><th class="num">Giorni a sett.</th></tr></thead><tbody>${righe}</tbody></table></div></div>`;
+      const add = sola || !liberi.length ? '' : `<p class="v-srv-add"><select id="v-srvp-sel" aria-label="Servizio a pagamento da aggiungere"><option value="">Scegli un servizio…</option>${liberi.map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select> <button type="button" class="btn small" id="v-srvp-addb">+ Aggiungi servizio a pagamento</button></p>`;
+      return `<div class="v-sub v-srvp-box"><h3>Servizi a pagamento con condizioni della villa</h3>
+        <p class="note">Servizi che la villa offre a pagamento con un suo prezzo. In grigio il valore di Impostazioni: vuoto = vale quello. <b>Tetto minimo</b>: sotto si conta il minimo (anche nella mail). <b>Tetto massimo</b>: fino al massimo vale il prezzo della villa, oltre il prezzo di Impostazioni. Se il servizio è anche compreso, i tetti valgono sopra la parte compresa. I servizi non aggiunti seguono Impostazioni. A destra la prova su 7 notti con la capienza della villa.</p>
+        ${l.length ? `<div class="tbl-wrap"><table class="prices v-srvp"><thead><tr><th>Voce</th>${acq ? '<th class="num">Acquisto €</th>' : ''}<th class="num">Vendita €</th><th class="num">Minimo</th><th class="num">Massimo</th></tr></thead><tbody>${righe}</tbody></table></div>` : '<p class="note">Nessun servizio aggiunto.</p>'}${add}</div>`;
     }
     // prova su 7 notti con la capienza della villa: acquisto · vendita
     function prova(k) { const d = (st.prezziServizi || {})[k] || {}, AG = data().serviziAcquisto || {};

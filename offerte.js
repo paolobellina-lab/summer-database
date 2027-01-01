@@ -96,11 +96,13 @@
     const fonteDi = x => x.fonte === 'imp' || x.fonte === 'forz' ? x.fonte : (x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? 'forz' : '');
     // prezzo di un servizio per una villa: quello scritto qui nell'offerta (uguale per tutte), altrimenti quello della scheda villa, altrimenti Impostazioni
     // prezzo "di base" (senza modifiche nell'offerta): scheda villa, altrimenti Impostazioni; se settimanale, sulle settimane del periodo
-    const prezzoSrvBase = (v, k, pieno) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
+    const prezzoSrvBase = (v, k, pieno, info) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
       // "A carico cliente" scelto a mano: il cliente paga il 100%, anche se la scheda villa lo comprende (tutto o in parte)
       const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: pieno || srvDi(k).modo === 'parte', prezziImp: (o.srv[k] || {}).fonte === 'imp' };
       const d = (st.prezziServizi || {})[k] || {};
-      return S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, notti, Object.assign({ villa: v, ospiti: ospK(k), over: o.srvOre[k] }, tempo)); };
+      return S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, notti, Object.assign({ villa: v, ospiti: ospK(k), over: o.srvOre[k], info }, tempo)); };
+    // (v306) tetti della villa (minimo / massimo del suo prezzo): nota per il riepilogo interno
+    const tettoTxt = (v, k) => { if (!v || fonteDi(o.srv[k] || {}) === 'forz' || !S.tettiDi(v, k) && !Object.values(((v.srvVilla || {})[k] || {}).fig || {}).length) return ''; const info = []; prezzoSrvBase(v, k, false, info); return info.join(' · '); };
     // servizi a ore: giorni della settimana in cui c'è il servizio (o.srvOre[k]._gg = [0..6], 0 = domenica; mancante = tutti) → giorni del soggiorno che cadono in quei giorni
     // ospiti occupanti scritti sotto il servizio che li usa (vuoto = capienza della villa)
     const ospK = k => Number((o.srvOsp || {})[k]) || 0;
@@ -155,7 +157,10 @@
     const oreCli = (k, v) => { const en = o.lingua === 'en', f2 = z => String(Math.round(z * 10) / 10).replace('.', en ? '.' : ',');
       if (S.isOre(st, k)) { if (S.isGiorn(st, k)) return ''; const r = S.oreCalc(st, k, 7, { villa: v, prezziImp: (o.srv[k] || {}).fonte === 'imp', ospiti: ospK(k), over: o.srvOre[k] }), uh = r.unita === 'settimana' ? (en ? 'h/week' : 'h/sett.') : r.unita === 'soggiorno' ? 'h' : (en ? 'h/day' : 'h/giorno');
         return r.righe.filter(f => typeof f.oreTot === 'number' && f.oreTot > 0).map(f => `${(en ? f.en : f.it) || f.it || f.en} ${f2(f.oreTot)} ${uh}`).join(', '); }
-      if (S.srvUnita(st, k).orario) { const h = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; const z = h != null ? h : hd; return typeof z === 'number' && z > 0 ? `${f2(z)} h` : ''; }
+      if (S.srvUnita(st, k).orario) { const h = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; let z = h != null ? h : hd;
+        // (v306) tetto minimo della villa: nella mail le ore del minimo (sopra la parte compresa)
+        const T = v && (o.srv[k] || {}).fonte !== 'imp' ? S.tettiDi(v, k) : null, iq = srvDi(k).modo === 'parte' ? 0 : S.inclQ(v, k); if (T && T.min != null && typeof z === 'number' && z - iq > 0) z = Math.max(z, iq + T.min);
+        return typeof z === 'number' && z > 0 ? `${f2(z)} h` : ''; }
       return ''; };
     // compreso dalla scheda della villa (tutto o in parte) con "Da scheda villa": va sempre sotto il prezzo di quella villa, con le ore
     // anche se il servizio non è scelto nell'offerta (nascosto o non incluso): la villa lo comprende, quindi si scrive sotto la villa
@@ -609,7 +614,7 @@
       $('#off-riep').innerHTML = vv.length ? vv.map(v => ogniP(pi => { const pr = prezzoDi(v), et = extraTot(v), inc = srvInclVilla(v), ag = srvAparte(v), li = listinoOf(v);
         const affIn = `<input class="off-rp" data-rp="${esc(v.id)}" inputmode="numeric" value="${esc(o.prezzi[v.id] !== undefined ? o.prezzi[v.id] : typeof li === 'number' ? String(li) : '')}" placeholder="su richiesta">${typeof li === 'number' && pr !== null && pr !== li ? `<small class="note off-mod">listino ${esc(S.money(li))}</small>` : ''}`;
         const rsIn = x => { const b0 = prezzoSrvBase(v, x.key), cur = (o.srvVilla[v.id] || {})[x.key]; const val0 = cur !== undefined ? cur : typeof x.eur === 'number' ? String(x.eur) : '';
-          return incVillaHtml(v, x.key, x.label) + `<label class="off-rs-l"><span>${esc(quotaVilla(v, x.key) ? 'Da pagare' : x.label)}${parteTxt(v, x.key) ? ` <small class="note" title="${esc(parteTxt(v, x.key))}">· in parte proprietario</small>` : ''}</span><input class="off-rs" data-rs="${esc(v.id)}|${esc(x.key)}" inputmode="numeric" value="${esc(val0)}" placeholder="—">${typeof b0 === 'number' && typeof x.eur === 'number' && x.eur !== b0 ? `<small class="note off-mod">scheda ${esc(S.money(b0))}</small>` : ''}</label>`; };
+          return incVillaHtml(v, x.key, x.label) + `<label class="off-rs-l"><span>${esc(quotaVilla(v, x.key) ? 'Da pagare' : x.label)}${parteTxt(v, x.key) ? ` <small class="note" title="${esc(parteTxt(v, x.key))}">· in parte proprietario</small>` : ''}${tettoTxt(v, x.key) ? ` <small class="note off-tetto">· ${esc(tettoTxt(v, x.key))}</small>` : ''}</span><input class="off-rs" data-rs="${esc(v.id)}|${esc(x.key)}" inputmode="numeric" value="${esc(val0)}" placeholder="—">${typeof b0 === 'number' && typeof x.eur === 'number' && x.eur !== b0 ? `<small class="note off-mod">scheda ${esc(S.money(b0))}</small>` : ''}</label>`; };
         const tag = k => { const c = S.caricoDef(st, v, k, o.tariff); return c === 'proprietario' ? ' <small class="note">· proprietario</small>' : c === 'esmeralda' ? ' <small class="note">· omaggio</small>' : ''; };
         // listino: i servizi che di norma (Impostazioni, scheda villa) sono già compresi in questo periodo; barrati se tolti o messi a parte in questa offerta
         const isDef = k => S.predefSet(st, k) && S.predefSet(st, k, o.tariff) && inclVilla(v, k);

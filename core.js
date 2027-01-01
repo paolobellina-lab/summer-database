@@ -319,19 +319,28 @@
   const inclParte = (villa, k) => { if (!villa || !(villa.serviziInclusi || []).includes(k)) return null; const p = (villa.inclusiParte || {})[k]; return p && (typeof p.q === 'number' || ggOk(p.gg) != null || (p.fig && Object.keys(p.fig).length) || (p.figGg && Object.keys(p.figGg).length)) ? p : null; };
   const inclQ = (villa, k, fid) => { const p = inclParte(villa, k); if (!p) return 0; const z = fid ? (p.fig || {})[fid] : p.q; return typeof z === 'number' && z > 0 ? z : 0; };
   // opz.giorni / opz.settimane: valori scritti nella singola offerta (es. solo weekend, 1 settimana su 2); opz._q = quantità compresa dal proprietario da togliere
-  const srvFattore = (st, k, notti, opz) => { st = stV(st, opz && !opz.prezziImp && opz.villa); const u = srvUnita(st, k), o = opz || {}, q = o._q != null ? o._q : (isOre(st, k) || o.noIncl ? 0 : inclQ(o.villa, k)); // noIncl: a carico del cliente per scelta, senza la parte del proprietario
+  // (v306) quantità da pagare (qp) nell'unità del servizio, con fat(x) = fattore del prezzo e mul = giorni (tetti "al giorno" dei servizi a ore con i giorni)
+  const fatX = x => x, srvQta = (st, k, notti, opz) => { st = stV(st, opz && !opz.prezziImp && opz.villa); const u = srvUnita(st, k), o = opz || {}, q = o._q != null ? o._q : (isOre(st, k) || o.noIncl ? 0 : inclQ(o.villa, k)); // noIncl: a carico del cliente per scelta, senza la parte del proprietario
     const gScr = o.giorni != null && o.giorni !== '' ? Math.max(0, Number(o.giorni) || 0) : null, pp = o._q == null && !o.noIncl && !isOre(st, k) ? inclParte(o.villa, k) : null;
     if (u.giornaliero) { const sn = soloNotti(st, k), tot = gScr != null ? gScr : giorniDa(ggSettDi(st, k), notti, sn);
       // parte del proprietario in giorni a settimana (v294: inclusiParte[k].gg) o, per le schede vecchie, giorni in tutto (q)
-      const own = pp && ggOk(pp.gg) != null ? Math.min(tot, giorniDa(pp.gg, notti, sn)) : q; return Math.max(0, tot - own); }
-    if (u.settimanale) { const sw = Math.max(0, (o.settimane != null && o.settimane !== '' ? Math.max(0, Number(o.settimane) || 0) : srvSettimane(notti)) - q); return sw <= 0 ? 0 : 1 + (sw - 1) * u.coeff; }
+      const own = pp && ggOk(pp.gg) != null ? Math.min(tot, giorniDa(pp.gg, notti, sn)) : q; return { qp: Math.max(0, tot - own), fat: fatX, mul: 1, un: 'gg' }; }
+    if (u.settimanale) { const sw = Math.max(0, (o.settimane != null && o.settimane !== '' ? Math.max(0, Number(o.settimane) || 0) : srvSettimane(notti)) - q); return { qp: sw, fat: x => x <= 0 ? 0 : 1 + (x - 1) * u.coeff, mul: 1, un: 'sett.' }; }
     // a ore (senza personale): × ore scritte nell'offerta o nella prenotazione, altrimenti le ore di norma (prezziServizi[k].ore), altrimenti 1
-    if (u.orario) { const h = nOr(o.ore, nOr(psD(st, k).ore, 1)), gs = ggSettSet(st, k); if (!(h >= 0)) return 1;
+    if (u.orario) { const h = nOr(o.ore, nOr(psD(st, k).ore, 1)), gs = ggSettSet(st, k); if (!(h >= 0)) return { f: 1 };
       // (v294) con i giorni a settimana: ore al giorno × giorni; la villa copre q ore al giorno per i suoi giorni a settimana (gg, altrimenti tutti)
       if (gs != null || gScr != null || (pp && ggOk(pp.gg) != null)) { const sn = soloNotti(st, k), dd = gScr != null ? gScr : giorniDa(gs, notti, sn), gv = pp && ggOk(pp.gg) != null ? Math.min(dd, giorniDa(pp.gg, notti, sn)) : dd;
-        return Math.max(0, h * dd - q * gv); }
-      return Math.max(0, h - q); }
-    return q >= 1 ? 0 : 1; };
+        return { qp: Math.max(0, h * dd - q * gv), fat: fatX, mul: dd, un: 'h' }; }
+      return { qp: Math.max(0, h - q), fat: fatX, mul: 1, un: 'h' }; }
+    return { f: q >= 1 ? 0 : 1 }; };
+  const srvFattore = (st, k, notti, opz) => { const r = srvQta(st, k, notti, opz); return r.f != null ? r.f : r.fat(r.qp); };
+  /* (v306) tetti del prezzo della villa (scheda villa → Servizi a pagamento della villa): villas.srvVilla[k] = { minOn, min, maxOn, max }
+     e per il personale le spunte sul servizio e i valori in fig[id] = { min, max }; nell'unità del servizio (ore al giorno, giorni, settimane). Sotto il minimo si conta il minimo;
+     fino al massimo vale il prezzo della villa, oltre il prezzo di Impostazioni. */
+  const isNum = x => typeof x === 'number' && isFinite(x);
+  const tettiDi = (villa, k, fid) => { const o = ((villa && villa.srvVilla) || {})[k]; if (!o) return null; const z = fid ? ((o.fig || {})[fid] || {}) : o;
+    const mn = o.minOn && isNum(z.min) && z.min > 0 ? z.min : null, mx = o.maxOn && isNum(z.max) && z.max >= 0 ? z.max : null; return mn != null || mx != null ? { min: mn, max: mx } : null; };
+  const fq = x => String(Math.round(x * 10) / 10).replace('.', ',');
   const srvPrezzo = (st, k, base, notti, opz) => typeof base === 'number' ? Math.round(base * srvFattore(st, k, notti, opz)) : null;
   /* Prezzo che cambia secondo la villa (fasce: { da, a, vendita }, acquisto '<k>@f:<da>') (Impostazioni → "Prezzi variabili" del servizio o della voce), prima del fattore settimanale:
      prezziServizi[k].loc = { LOCALITÀ: { vendita } } (es. transfer) → sostituisce il prezzo normale nella località della villa;
@@ -372,7 +381,7 @@
   const FIG_DEF = [{ id: 'f1', it: 'Cuoco', en: 'Chef', da: 1, vendita: null, ore: 6 }];
   const figureDi = (st, k) => { const f = ((((st && st.prezziServizi) || {})[k]) || {}).figure; return Array.isArray(f) && f.length ? f : FIG_DEF; };
   const nOr = (x, y) => { const z = typeof x === 'string' ? Number(x.replace(/\./g, '').replace(',', '.')) : x; return typeof z === 'number' && isFinite(z) && String(x).trim() !== '' ? z : y; };
-  const oreCalc = (st, k, notti, opz) => { opz = opz || {}; if (opz.villa && !opz.prezziImp) { st = stV(st, opz.villa); if (opz.acq) opz = Object.assign({}, opz, { acq: acqV(opz.acq, opz.villa) }); } const v = opz.villa || null, over = opz.over || {};
+  const oreCalc = (st, k, notti, opz) => { opz = opz || {}; const st0 = st, acq0 = opz.acq; if (opz.villa && !opz.prezziImp) { st = stV(st, opz.villa); if (opz.acq) opz = Object.assign({}, opz, { acq: acqV(opz.acq, opz.villa) }); } const v = opz.villa || null, over = opz.over || {};
     const osp = (Number(opz.ospiti) > 0 ? Number(opz.ospiti) : numCampo(v && v.guests)) || 1, cam = numCampo(v && v.totalBedrooms) || 1, cc = perCamere(st, k), q = cc ? cam : osp;
     // le figure danno il prezzo di base (€/h × ore); l'unità moltiplica: al giorno × giorni, a settimana × settimane (coeff), a soggiorno una volta
     const gd = !oreOrarie(st, k), g = srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane }), u = srvUnita(st, k);
@@ -385,22 +394,40 @@
       const ggF = u.giornaliero ? ggOk(o2.gg != null ? o2.gg : f.gg) : null, gfig = ggF != null ? (gScr != null ? Math.min(gScr, giorniDa(ggF, notti, soloNotti(st, k))) : giorniDa(ggF, notti, soloNotti(st, k))) : g;
       const ggV = pv && pv.figGg ? ggOk(pv.figGg[f.id]) : null, gOwn = ggV != null ? Math.min(gfig, giorniDa(ggV, notti, soloNotti(st, k))) : null;
       const solo = (over[f.id] || {}).on !== true && !perOsp(f) && iq > 0; // presente solo perché la villa la comprende
-      const oreT0 = gd ? 1 : nOr(o2.ore, typeof f.ore === 'number' ? f.ore : null), oreT = solo && !gd && oreT0 != null ? Math.min(oreT0, iq) : oreT0;
+      // (v306) tetti della villa per la figura: a ore in ore al giorno, al giorno in giorni
+      const T = v && !opz.prezziImp && !solo ? tettiDi(v, k, f.id) : null, tettoH = T && !gd, tettoG = T && gd && u.giornaliero;
+      const oreT1 = gd ? 1 : nOr(o2.ore, typeof f.ore === 'number' ? f.ore : null), oreT0 = tettoH && T.min != null && oreT1 != null && oreT1 - iq > 0 ? Math.max(oreT1, iq + T.min) : oreT1, oreT = solo && !gd && oreT0 != null ? Math.min(oreT0, iq) : oreT0;
       const vh = nOr(o2.vendita, typeof f.vendita === 'number' ? f.vendita : null), ah = opz.acq ? nOr(o2.acquisto, opz.acq[k + '@h:' + f.id]) : null;
       // parte del proprietario: a ore = ore al giorno in meno; altrimenti giorni / settimane in meno (a soggiorno: compresa)
       let ore = !gd && oreT != null ? Math.max(0, oreT - iq) : oreT, gf = gd && (iq || gOwn != null) ? (u.giornaliero ? Math.max(0, gfig - (gOwn != null ? gOwn : iq)) : srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane, _q: iq })) : gfig;
       // a ore con la parte della villa a giorni: ore totali = ore × giorni − ore della villa × suoi giorni
       if (!gd && oreT != null && iq && gOwn != null) { const hT = Math.max(0, oreT * gfig - iq * gOwn); gf = gfig; ore = gfig ? hT / gfig : 0; }
-      const vv = solo ? 0 : vh != null && ore != null ? Math.round(vh * ore * gf) : null, aa = solo ? 0 : ah != null && ore != null ? Math.round(ah * ore * gf) : null;
-      return { id: f.id, it: f.it, en: f.en, ore, oreTot: oreT, incl: iq, soloVilla: solo, giorni: gf, gg: ggF, vh, ah, v: vh != null ? vv : null, a: ah != null ? aa : null }; });
+      let vv = solo ? 0 : vh != null && ore != null ? Math.round(vh * ore * gf) : null, aa = solo ? 0 : ah != null && ore != null ? Math.round(ah * ore * gf) : null, tetto = '';
+      if ((tettoH || tettoG) && ore != null && ore > 0 && gf > 0) { const fD = figureDi(st0, k).find(z => z.id === f.id) || {};
+        const vD = o2.vendita != null && o2.vendita !== '' ? vh : nOr(fD.vendita, vh), aD = o2.acquisto != null && o2.acquisto !== '' ? ah : (acq0 && isNum(acq0[k + '@h:' + f.id]) ? acq0[k + '@h:' + f.id] : ah);
+        if (tettoG) { const g0 = gf; if (T.min != null) gf = Math.max(gf, T.min); const gv = T.max != null ? Math.min(gf, T.max) : gf;
+          if (gf > g0) tetto = `minimo ${fq(T.min)} gg`; if (gv < gf) tetto += (tetto ? ' · ' : '') + `${fq(gv)} gg prezzo villa + ${fq(gf - gv)} gg prezzo standard`;
+          if (vh != null) vv = Math.round(vh * ore * gv + (vD != null ? vD : vh) * ore * (gf - gv)); if (ah != null) aa = Math.round(ah * ore * gv + (aD != null ? aD : ah) * ore * (gf - gv)); }
+        else { if (oreT0 > oreT1) tetto = `minimo ${fq(T.min)} h al giorno`; const hv = T.max != null ? Math.min(ore, T.max) : ore;
+          if (hv < ore) tetto += (tetto ? ' · ' : '') + `${fq(hv)} h/giorno prezzo villa + ${fq(ore - hv)} h/giorno prezzo standard`;
+          if (vh != null) vv = Math.round((vh * hv + (vD != null ? vD : vh) * (ore - hv)) * gf); if (ah != null) aa = Math.round((ah * hv + (aD != null ? aD : ah) * (ore - hv)) * gf); } }
+      return { id: f.id, it: f.it, en: f.en, ore, oreTot: oreT, incl: iq, soloVilla: solo, giorni: gf, gg: ggF, vh, ah, v: vh != null ? vv : null, a: ah != null ? aa : null, tetto }; });
     const tot = c => righe.some(r => typeof r[c] === 'number') ? righe.reduce((t, r) => t + (r[c] || 0), 0) : null;
     return { righe, ospiti: osp, camere: cam, perCamere: cc, giorn: gd, lbl: lblPrezzo(st, k), unita: u.unita, giorni: g, vendita: tot('v'), acquisto: tot('a') }; };
   // nomi delle figure attive per la mail: "Chef", "Chef and Butler", "Chef, Butler, extra Waiter and Kitchen Aid"
   const nomeFigure = (righe, lingua) => { const n = righe.map(r => (lingua === 'en' ? r.en : r.it) || r.it || r.en).filter(Boolean); const e = lingua === 'en' ? ' and ' : ' e ';
     return n.length < 2 ? (n[0] || '') : n.slice(0, -1).join(', ') + e + n[n.length - 1]; };
-  const srvPrezzoV = (st, k, base, notti, opz) => { const vv = opz && !opz.prezziImp && opz.villa; // (v304) prezziImp: prezzi di Impostazioni anche se la villa ha i suoi
+  // opz.info (array): riceve le note dei tetti della villa ("4 h prezzo villa + 2 h prezzo standard", "minimo 4 h")
+  const srvPrezzoV = (st, k, base, notti, opz) => { const vv = opz && !opz.prezziImp && opz.villa, b0 = base; // (v304) prezziImp: prezzi di Impostazioni anche se la villa ha i suoi
     if (vv) { if (opz.acq) { const a = (vv.pricing && vv.pricing.srvAcq || {})[k]; if (typeof a === 'number') base = a; } else { const p = (vv.prezziServizi || {})[k]; if (typeof p === 'number') base = p; } }
-    if (isOre(st, k)) { const r = oreCalc(st, k, notti, opz); return opz && opz.acq ? r.acquisto : r.vendita; } return srvPrezzo(st, k, srvAdatta(st, k, base, opz), notti, opz); };
+    if (isOre(st, k)) { const r = oreCalc(st, k, notti, opz); if (opz && Array.isArray(opz.info)) r.righe.forEach(f => { if (f.tetto) opz.info.push(((f.it || f.en) ? (f.it || f.en) + ': ' : '') + f.tetto); }); return opz && opz.acq ? r.acquisto : r.vendita; }
+    const pA = srvAdatta(st, k, base, opz), T = vv ? tettiDi(vv, k) : null;
+    if (T && typeof pA === 'number') { const r = srvQta(st, k, notti, opz);
+      if (r.f == null) { let qp = r.qp; const q0 = qp; if (qp > 0 && T.min != null) qp = Math.max(qp, T.min * r.mul); const qv = T.max != null ? Math.min(qp, T.max * r.mul) : qp;
+        const pD0 = qv < qp ? srvAdatta(st, k, b0, Object.assign({}, opz, { prezziImp: true })) : pA, pD = typeof pD0 === 'number' ? pD0 : pA;
+        if (Array.isArray(opz.info)) { if (qp > q0) opz.info.push(`minimo ${fq(T.min)} ${r.un}${r.mul > 1 ? ' al giorno' : ''}`); if (qv < qp) { const d = r.mul > 1 ? r.mul : 1, uu = r.mul > 1 ? r.un + '/giorno' : r.un; opz.info.push(`${fq(qv / d)} ${uu} prezzo villa + ${fq((qp - qv) / d)} ${uu} prezzo standard`); } }
+        return Math.round(pA * r.fat(qv) + pD * (r.fat(qp) - r.fat(qv))); } }
+    return srvPrezzo(st, k, pA, notti, opz); };
   // a carico di chi è un servizio: 'esmeralda' (incluso, lo paghiamo noi: spese servizi del listino), 'parte' (si somma al prezzo),
   // 'proprietario' (incluso, lo fornisce il proprietario). Di norma da Impostazioni (prezziServizi[k].carico, vecchio "incluso"),
   // per la villa "Servizi compresi nel prezzo" (villas.serviziInclusi) = a carico del proprietario. Mai impostato = a parte.
@@ -438,12 +465,14 @@
   const migraCarichi = st0 => { const st = JSON.parse(JSON.stringify(st0 || {})); if (st.caricoV2) return st; const ps = st.prezziServizi = st.prezziServizi || {};
     Object.keys(ps).forEach(k => { const pd = predefSet(st0, k); if (!isVoceKey(k) && caricoGrezzo(st0, k) === 'esmeralda') { ps[k].carico = 'parte'; ps[k].incluso = false; } ps[k].predef = pd; });
     st.caricoV2 = true; return st; };
-  const caricoDef = (st, villa, k, tar) => villa && (villa.serviziInclusi || []).includes(k) && !inclParte(villa, k) ? 'proprietario' : caricoSet(st, k, tar);
+  // (v306) compreso con una quantità che copre quella di norma di Impostazioni (prova su 7 notti): vale come compreso per intero
+  const coperto = (st, villa, k) => { try { if (isOre(st, k)) return oreCalc(st, k, 7, { villa }).righe.every(r => r.soloVilla || !((r.ore || 0) * (r.giorni || 0) > 0)); return srvFattore(st, k, 7, { villa }) === 0; } catch (e) { return false; } };
+  const caricoDef = (st, villa, k, tar) => villa && (villa.serviziInclusi || []).includes(k) && (!inclParte(villa, k) || coperto(st, villa, k)) ? 'proprietario' : caricoSet(st, k, tar);
   // dettaglio di una prenotazione: carico salvato, altrimenti il vecchio "incluso" (incluso = a carico di Esmeralda)
   const caricoDi = d => d && CARICHI.includes(d.carico) ? d.carico : d && d.incluso === false ? 'parte' : 'esmeralda';
   const TAR_SETT = { settimanale: 1, bisettimanale: 2, mensile: 4, bimensile: 8 };
   // (v292) carte di credito nominali: meta/settings.carte = [{ id, nome, persone: [email] }]; la carta di una spesa = quella della persona
   const carteDi = st => (Array.isArray(st && st.carte) ? st.carte : []).filter(c => c && c.id);
   const cartaDi = (st, email) => { const e = String(email || '').toLowerCase(); const c = carteDi(st).find(x => (x.persone || []).map(y => String(y).toLowerCase()).includes(e)); return c ? c.id : null; };
-  window.SDB = { parDi, setStg, acqSett, acqAt, acqDaSett, stV, acqV, soloNotti, srvGiorniK, ggOk, giorniDa, ggSettDi, ggSettSet, carteDi, cartaDi, esclTarDi, inclParte, inclQ, lblPrezzo, oreOrarie, isGiorn, REG_GIORNO, quotaTarDi, TAR_BREVE, predefTarDi, tarDaNotti, isOre, perCamere, regolaDi, unitaDi, srvGiorni, REG_PERS, figureDi, oreCalc, nomeFigure, fasceDi, srvAdatta, srvPrezzoV, REGOLE, numCampo, predefSet, migraCarichi, voceKey, isVoceKey, voceNome, CARICHI, CARICO_LABEL, CARICO_BREVE, caricoSet, caricoDef, caricoDi, TAR_SETT, MARGINE_MIN, AGENZIA_DEF, srvUnita, srvSettimane, srvFattore, srvPrezzo, MARE, mareLivello, mareLabel, INCLUSIONI, inclusioniDi, CAMPI_SCHEDA, CAMPI_NASCOSTI_DEFAULT, nascostiDi, periodsFor, autoPeriods, autoPeriodsFor, cambioDi, STATUS_COLOR, PALETTE, inkFor, DAY, MESI, MESI_L, GG, parse, iso, addDays, diffDays, dm, dmy, TARIFFE, STATI, defaultSettings, defaultPeriods, salePrice, priceAt, emptyPricing, money, short, parseMoney, uid };
+  window.SDB = { tettiDi, srvQta, parDi, setStg, acqSett, acqAt, acqDaSett, stV, acqV, soloNotti, srvGiorniK, ggOk, giorniDa, ggSettDi, ggSettSet, carteDi, cartaDi, esclTarDi, inclParte, inclQ, lblPrezzo, oreOrarie, isGiorn, REG_GIORNO, quotaTarDi, TAR_BREVE, predefTarDi, tarDaNotti, isOre, perCamere, regolaDi, unitaDi, srvGiorni, REG_PERS, figureDi, oreCalc, nomeFigure, fasceDi, srvAdatta, srvPrezzoV, REGOLE, numCampo, predefSet, migraCarichi, voceKey, isVoceKey, voceNome, CARICHI, CARICO_LABEL, CARICO_BREVE, caricoSet, caricoDef, caricoDi, TAR_SETT, MARGINE_MIN, AGENZIA_DEF, srvUnita, srvSettimane, srvFattore, srvPrezzo, MARE, mareLivello, mareLabel, INCLUSIONI, inclusioniDi, CAMPI_SCHEDA, CAMPI_NASCOSTI_DEFAULT, nascostiDi, periodsFor, autoPeriods, autoPeriodsFor, cambioDi, STATUS_COLOR, PALETTE, inkFor, DAY, MESI, MESI_L, GG, parse, iso, addDays, diffDays, dm, dmy, TARIFFE, STATI, defaultSettings, defaultPeriods, salePrice, priceAt, emptyPricing, money, short, parseMoney, uid };
 })();

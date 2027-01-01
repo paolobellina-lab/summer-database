@@ -1,7 +1,7 @@
 /* Modifica ville: pagina a parte (modifica-ville.html), non nel menu dell'app, solo per gli amministratori.
    Due schede:
    - Servizi delle ville: tabella ville × servizi, stesso dato di "Servizi compresi nel prezzo" della scheda villa
-     (villas.serviziInclusi + villas.inclusiParte); clic: vuoto → ✓ tutto → ½ in parte → vuoto.
+     (villas.serviziInclusi + villas.inclusiParte); (v306) clic sulla casella vuota = compreso con le quantità di Impostazioni, poi modificabili; × = togli.
    - Campi della scheda: tabella ville × campi da scrivere come in un foglio di calcolo.
    Salva una villa alla volta con store.upsertVilla (stessa protezione dei campi dell'app). Le spese servizi automatiche
    del listino si riallineano alla prossima apertura dell'app (riallineaSpese). */
@@ -47,22 +47,33 @@
   const leggiNum = s => { const t = String(s).trim().replace(',', '.'); if (!t) return null; const n = parseFloat(t); return isFinite(n) && n >= 0 ? n : null; };
   const unitaDi = k => { const s = st(), u = S.srvUnita(s, k), pers = S.isOre(s, k);
     return pers ? (S.oreOrarie(s, k) ? 'h/g' : u.giornaliero ? 'gg' : u.settimanale ? 'sett.' : '') : u.orario ? 'h' : u.giornaliero ? 'gg' : u.settimanale ? 'sett.' : ''; };
-  const statoSrv = (v, k) => !(v.serviziInclusi || []).includes(k) ? '' : (v.inclusiParte || {})[k] ? 'parte' : 'tutto';
-  const cellaSrv = (v, k) => { const s = st(), sv = statoSrv(v, k), pers = S.isOre(s, k), uni = unitaDi(k), p = (v.inclusiParte || {})[k] || {};
-    const tasto = `<button type="button" class="mv-tri ${sv ? 'st-' + sv : ''}" data-tri="${esc(v.id)}|${esc(k)}" title="${sv === 'tutto' ? 'Compreso per intero dal proprietario' : sv === 'parte' ? 'Compreso in parte' : 'Non compreso'} · clic per cambiare">${sv === 'tutto' ? '✓' : sv === 'parte' ? '½' : ''}</button>`;
-    if (sv !== 'parte') return tasto;
-    const campi = pers ? S.figureDi(s, k).map(f => uni ? `<label class="mv-q"><span>${esc(f.it)}</span><input data-qf="${esc(v.id)}|${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(numIt((p.fig || {})[f.id]))}" placeholder="0"><i>${uni}</i></label>`
-        : `<label class="mv-q"><input type="checkbox" data-qc="${esc(v.id)}|${esc(k)}|${esc(f.id)}" ${(p.fig || {})[f.id] ? 'checked' : ''}><span>${esc(f.it)}</span></label>`).join('')
-      : uni ? `<label class="mv-q"><input data-qq="${esc(v.id)}|${esc(k)}" inputmode="decimal" value="${esc(numIt(p.q))}" placeholder="0"><i>${uni}</i></label>` : '<small class="note">a soggiorno: tutto o niente</small>';
-    return tasto + `<div class="mv-qs">${campi}</div>`; };
-  const imposta = (v, k, sv) => { const inc = (v.serviziInclusi || []).filter(x => x !== k), ip = Object.assign({}, v.inclusiParte || {});
-    if (sv) inc.push(k); if (sv === 'parte') ip[k] = ip[k] || (S.isOre(st(), k) ? { fig: {} } : { q: 0 }); else delete ip[k];
+  // (v306) compreso sempre con la quantità (vuoto = tutto), come nella scheda villa
+  const incluso = (v, k) => (v.serviziInclusi || []).includes(k);
+  const nuovoP = k => { const s = st(), d = (s.prezziServizi || {})[k] || {}, u = S.srvUnita(s, k), p = {};
+    if (S.isOre(s, k)) { if (S.oreOrarie(s, k)) { p.fig = {}; S.figureDi(s, k).filter(f => (Number(f.da) || 1) <= 1 && typeof f.ore === 'number').forEach(f => { p.fig[f.id] = f.ore; }); if (!Object.keys(p.fig).length) delete p.fig; } }
+    else if (u.orario) { if (typeof d.ore === 'number') p.q = d.ore; if (S.ggOk(d.ggSett) != null) p.gg = d.ggSett; }
+    else if (u.giornaliero) { if (S.ggOk(d.ggSett) != null) p.gg = d.ggSett; }
+    return p; };
+  const cellaSrv = (v, k) => { const s = st(), pers = S.isOre(s, k), u = S.srvUnita(s, k), p = (v.inclusiParte || {})[k] || {}, id = esc(v.id) + '|' + esc(k);
+    if (!incluso(v, k)) return `<button type="button" class="mv-tri" data-add="${id}" title="Non compreso · clic per aggiungerlo come compreso"></button>`;
+    const inp = (campo, val, uni, fid, ph) => `<label class="mv-q">${fid ? `<span>${esc((S.figureDi(s, k).find(f => f.id === fid) || {}).it || '')}</span>` : ''}<input data-mq="${id}|${campo}|${fid ? esc(fid) : ''}" inputmode="decimal" value="${esc(numIt(val))}" placeholder="${ph}"><i>${uni}</i></label>`;
+    let campi;
+    if (pers) { const oo = S.oreOrarie(s, k);
+      campi = S.figureDi(s, k).map(f => oo ? inp('fig', (p.fig || {})[f.id], 'h/g', f.id, '0') : u.giornaliero ? inp('figGg', (p.figGg || {})[f.id], 'gg/sett.', f.id, '7') : u.settimanale ? inp('fig', (p.fig || {})[f.id], 'sett.', f.id, '0')
+        : `<label class="mv-q"><input type="checkbox" data-qc="${id}|${esc(f.id)}" ${(p.fig || {})[f.id] ? 'checked' : ''}><span>${esc(f.it)}</span></label>`).join(''); }
+    else if (u.orario) campi = inp('q', p.q, 'h/g', '', 'tutte') + inp('gg', S.ggOk(p.gg) != null ? p.gg : null, 'gg/sett.', '', '7');
+    else if (u.giornaliero) campi = inp('gg', S.ggOk(p.gg) != null ? p.gg : null, 'gg/sett.', '', '7');
+    else if (u.settimanale) campi = inp('q', p.q, 'sett.', '', 'tutte');
+    else campi = '<small class="note">compreso</small>';
+    return `<button type="button" class="mv-tri st-tutto" data-del="${id}" title="Compreso · clic per toglierlo">✓</button><div class="mv-qs">${campi}</div>`; };
+  const imposta = (v, k, on) => { const inc = (v.serviziInclusi || []).filter(x => x !== k), ip = Object.assign({}, v.inclusiParte || {});
+    if (on) { inc.push(k); const p = nuovoP(k); if (Object.keys(p).length) ip[k] = p; else delete ip[k]; } else delete ip[k];
     v.serviziInclusi = inc; v.inclusiParte = ip; };
   const tabServizi = () => { const vv = visibili(), ss = servizi();
-    return `<p class="note">Clic sulla casella: vuoto = non compreso → <b>✓</b> compreso per intero dal proprietario → <b>½</b> compreso in parte (scrivi quanto dà il proprietario, per figura se il servizio ha il personale; nelle offerte il cliente paga la differenza). Le modifiche si salvano da sole, una villa alla volta.</p>
-      <div class="mv-scroll"><table class="mv-t mv-srv"><thead><tr><th class="mv-fix">Villa</th>${ss.map(x => `<th>${esc(x.label)}<small>${esc(unitaDi(x.key) ? 'in ' + unitaDi(x.key) : '')}</small></th>`).join('')}</tr></thead>
+    return `<p class="note">Clic sulla casella vuota: il servizio diventa <b>compreso</b> dal proprietario con le quantità di Impostazioni, che poi si cambiano qui (ore al giorno, giorni a settimana, settimane; per il personale le ore di ogni figura). Campi vuoti = compreso tutto. Nelle offerte, se si offre di più, il cliente paga solo la differenza. Clic su ✓ = togli. Le modifiche si salvano da sole, una villa alla volta.</p>
+      <div class="mv-scroll"><table class="mv-t mv-srv"><thead><tr><th class="mv-fix">Villa</th>${ss.map(x => `<th>${esc(x.label)}</th>`).join('')}</tr></thead>
       <tbody>${vv.map(v => `<tr><th class="mv-fix"><b>${esc(v.name)}</b><small>${esc([locDi(v), v.codice].filter(Boolean).join(' · '))}</small></th>${ss.map(x => `<td data-c="${esc(v.id)}|${esc(x.key)}">${cellaSrv(v, x.key)}</td>`).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><th class="mv-fix">Tutte le ${vv.length} mostrate</th>${ss.map(x => `<td><button type="button" class="btn small" data-col="${esc(x.key)}|tutto">✓ a tutte</button><button type="button" class="btn small ghost" data-col="${esc(x.key)}|">Togli</button></td>`).join('')}</tr></tfoot></table></div>`; };
+      <tfoot><tr><th class="mv-fix">Tutte le ${vv.length} mostrate</th>${ss.map(x => `<td><button type="button" class="btn small" data-col="${esc(x.key)}|1">+ a tutte</button><button type="button" class="btn small ghost" data-col="${esc(x.key)}|">Togli</button></td>`).join('')}</tr></tfoot></table></div>`; };
 
   /* ---------- scheda Campi ---------- */
   const campiScelti = () => Array.isArray(ui.campi) && ui.campi.length ? CAMPI.filter(c => ui.campi.includes(c[0])) : CAMPI.filter(c => CAMPI_DEF.includes(c[0]));
@@ -104,24 +115,28 @@
     const app = $('#app');
     app.addEventListener('click', e => {
       const t = e.target.closest('[data-tab]'); if (t) { salvaOra(); ui.tab = t.dataset.tab; salvaUi(); ridisegna(); return; }
-      const tr = e.target.closest('[data-tri]'); if (tr) { const [id, k] = tr.dataset.tri.split('|'), v = villa(id); if (!v) return; const sv = statoSrv(v, k);
-        const parteOk = S.isOre(st(), k) || !!unitaDi(k); // a soggiorno senza personale: solo tutto o niente
-        imposta(v, k, sv === '' ? 'tutto' : sv === 'tutto' && parteOk ? 'parte' : ''); segna(v); rifaiCella(v, k); return; }
-      const c = e.target.closest('[data-col]'); if (c) { const [k, sv] = c.dataset.col.split('|'), vv = visibili();
-        const da = vv.filter(v0 => { const v = villa(v0.id); return sv ? statoSrv(v, k) === '' : statoSrv(v, k) !== ''; });
+      const ad = e.target.closest('[data-add],[data-del]'); if (ad) { const [id, k] = (ad.dataset.add || ad.dataset.del).split('|'), v = villa(id); if (!v) return;
+        if (ad.dataset.add) { imposta(v, k, true); segna(v); rifaiCella(v, k); return; }
+        const lab = (servizi().find(x => x.key === k) || {}).label || k;
+        conferma(`Togliere "${lab}" dai compresi di ${v.name}?`, 'Togli').then(ok => { if (ok) { imposta(v, k, false); segna(v); rifaiCella(v, k); } }); return; }
+      const c = e.target.closest('[data-col]'); if (c) { const [k, on] = c.dataset.col.split('|'), vv = visibili();
+        const da = vv.filter(v0 => { const v = villa(v0.id); return on ? !incluso(v, k) : incluso(v, k); });
         if (!da.length) return;
-        const go = () => { da.forEach(v0 => { const v = villa(v0.id); imposta(v, k, sv); segna(v); rifaiCella(v, k); }); };
-        const lab = (servizi().find(x => x.key === k) || {}).label || k, txt = sv ? `Segnare "${lab}" compreso per intero in ${da.length} ville?` : `Togliere "${lab}" da ${da.length} ville?`;
-        conferma(txt, sv ? 'Sì, a tutte' : 'Togli').then(ok => { if (ok) go(); }); return; }
+        const go = () => { da.forEach(v0 => { const v = villa(v0.id); imposta(v, k, !!on); segna(v); rifaiCella(v, k); }); };
+        const lab = (servizi().find(x => x.key === k) || {}).label || k, txt = on ? `Aggiungere "${lab}" come compreso (quantità di Impostazioni) in ${da.length} ville?` : `Togliere "${lab}" da ${da.length} ville?`;
+        conferma(txt, on ? 'Sì, a tutte' : 'Togli').then(ok => { if (ok) go(); }); return; }
       const ca = e.target.closest('[data-colall]'); if (ca) { ui.campi = ca.dataset.colall === '1' ? CAMPI.map(c => c[0]) : null; salvaUi(); ridisegna(); const d = $('.mv-cols'); if (d) d.open = true; }
     });
     app.addEventListener('input', e => { if (e.target.id === 'mv-q') { ui.q = e.target.value; salvaUi(); const pos = e.target.selectionStart; ridisegna(); const q = $('#mv-q'); q.focus(); try { q.setSelectionRange(pos, pos); } catch (_) {} } });
     app.addEventListener('change', e => { const el = e.target;
       if (el.id === 'mv-loc' || el.id === 'mv-pref') { ui[el.id === 'mv-loc' ? 'loc' : 'pref'] = el.value; salvaUi(); ridisegna(); return; }
       if (el.dataset.colk) { const sc = campiScelti().map(c => c[0]); ui.campi = el.checked ? sc.concat(el.dataset.colk) : sc.filter(x => x !== el.dataset.colk); salvaUi(); ridisegna(); const d = $('.mv-cols'); if (d) d.open = true; return; }
-      if (el.dataset.qf || el.dataset.qc) { const [id, k, fid] = (el.dataset.qf || el.dataset.qc).split('|'), v = villa(id), ip = v.inclusiParte = Object.assign({}, v.inclusiParte || {}), p = ip[k] = Object.assign({}, ip[k] || {}); p.fig = Object.assign({}, p.fig || {});
-        const val = el.dataset.qc ? (el.checked ? 1 : null) : leggiNum(el.value); if (val == null) delete p.fig[fid]; else p.fig[fid] = val; segna(v); return; }
-      if (el.dataset.qq) { const [id, k] = el.dataset.qq.split('|'), v = villa(id), ip = v.inclusiParte = Object.assign({}, v.inclusiParte || {}); const val = leggiNum(el.value); ip[k] = val == null ? { q: 0 } : { q: val }; segna(v); return; }
+      if (el.dataset.qc) { const [id, k, fid] = el.dataset.qc.split('|'), v = villa(id), ip = v.inclusiParte = Object.assign({}, v.inclusiParte || {}), p = ip[k] = Object.assign({}, ip[k] || {}); p.fig = Object.assign({}, p.fig || {});
+        if (el.checked) p.fig[fid] = 1; else delete p.fig[fid]; segna(v); return; }
+      if (el.dataset.mq) { const [id, k, campo, fid] = el.dataset.mq.split('|'), v = villa(id); if (!v) return; const ip = v.inclusiParte = Object.assign({}, v.inclusiParte || {}), p = ip[k] = JSON.parse(JSON.stringify(ip[k] || {}));
+        let val = leggiNum(el.value); if ((campo === 'gg' || campo === 'figGg') && !(val >= 1 && val < 7)) val = null;
+        if (fid) { p[campo] = p[campo] || {}; if (val == null) delete p[campo][fid]; else p[campo][fid] = val; } else if (val == null) delete p[campo]; else p[campo] = val;
+        segna(v); return; }
       if (el.dataset.f) { const [id, k] = el.dataset.f.split('|'), v = villa(id); if (!v) return; const val = k === 'location' ? el.value.trim().toUpperCase() : el.value;
         if (String(v[k] == null ? '' : v[k]) === val) return; v[k] = val; segna(v); }
     });

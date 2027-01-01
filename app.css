@@ -1727,3 +1727,13 @@ table.off-srv > thead > tr > th:last-child, #off-srv tr[data-ok] > td:last-child
 .v-srvp tr.vsp-h td { background: var(--head, #f4efe6); padding-top: 10px; }
 .v-srvp .vsp-pr { float: right; font-size: 12px; color: var(--muted, #777); }
 .v-srvp .vsp-l { padding-left: 18px; }
+/* (v306) servizi della villa: + Aggiungi, Togli, tetti */
+.v-srv-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 0; }
+.v-srv-add select { max-width: 320px; }
+.v-srv-i .v-srv-del { margin-left: auto; }
+.v-srvp .vsp-tt { display: inline-flex; gap: 14px; margin-left: 14px; font-size: 13px; font-weight: normal; }
+.v-srvp .vsp-tt .flag { display: inline-flex; align-items: center; gap: 4px; }
+.v-srvp .vsp-del { margin-left: 10px; }
+.v-srvp .vsp-tt .flag { padding: 0; border: 0; background: none; min-height: 0; width: auto; box-shadow: none; gap: 5px; }
+.v-srvp .vsp-tt .flag span { font-size: 13px; }
+table.prices.v-srvp .vsp-tt input { width: auto; margin: 0; }
