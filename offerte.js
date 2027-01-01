@@ -90,7 +90,10 @@
       // terzo stato "non incluso" (escl): non nell'offerta ma scritto tra "Le tariffe non includono"; di norma da Impostazioni per la tariffa del primo periodo (esclTar)
       const on = x.on === undefined ? srvDefOn(k) : !!x.on, escl = !on && !S.isVoceKey(k) && (x.on === undefined ? S.esclTarDi(st, k, ((nP() > 1 && o.periodi[0]) || o).tariff) : !!x.escl);
       // esclForza: "non incluso" anche nelle ville che lo comprendono dalla scheda
-      return { on, escl, esclForza: escl && !!x.esclForza, modo, quota: x.quota === 'separato' || x.quota === 'totale' ? x.quota : null, prezzo: x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? String(x.prezzo) : '' }; };
+      return { on, escl, esclForza: escl && !!x.esclForza, modo, quota: x.quota === 'separato' || x.quota === 'totale' ? x.quota : null, prezzo: fonteDi(x) === 'forz' && x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? String(x.prezzo) : '' }; };
+    // (v305) Prezzo: '' = Da scheda villa, 'imp' = Predefinito, 'forz' = Forzato (vale il prezzo scritto, uguale per tutte le ville);
+    // le bozze vecchie con un prezzo scritto e senza scelta valgono come Forzato
+    const fonteDi = x => x.fonte === 'imp' || x.fonte === 'forz' ? x.fonte : (x.prezzo !== undefined && String(x.prezzo).trim() !== '' ? 'forz' : '');
     // prezzo di un servizio per una villa: quello scritto qui nell'offerta (uguale per tutte), altrimenti quello della scheda villa, altrimenti Impostazioni
     // prezzo "di base" (senza modifiche nell'offerta): scheda villa, altrimenti Impostazioni; se settimanale, sulle settimane del periodo
     const prezzoSrvBase = (v, k, pieno) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
@@ -114,7 +117,7 @@
     const settOre = k => { if (!S.srvUnita(st, k).settimanale) return null; const sw = (o.srvOre[k] || {})._s; return sw != null && sw !== '' && Number(sw) >= 0 ? Number(sw) : null; };
     // ordine: prezzo scritto per questa villa nel riepilogo → prezzo scritto per tutte al punto 3 → base
     const prezzoSrv = (v, k) => { const y = v && (o.srvVilla[v.id] || {})[k]; if (y !== undefined && String(y).trim() !== '') return S.parseMoney(y);
-      const x = (o.srv[k] || {}).prezzo; if (x !== undefined && String(x).trim() !== '') return S.parseMoney(x); return prezzoSrvBase(v, k); };
+      const x = srvDi(k).prezzo; if (x !== '') return S.parseMoney(x); return prezzoSrvBase(v, k); };
     // stili della mail: due di base + quelli salvati da tutti in meta/settings.stiliMail
     const FONT = [['tahoma,sans-serif', 'Tahoma'], ['Arial,Helvetica,sans-serif', 'Arial'], ['Verdana,Geneva,sans-serif', 'Verdana'], ["'Trebuchet MS',Helvetica,sans-serif", 'Trebuchet'],
       ["Georgia,'Times New Roman',serif", 'Georgia'], ["'Palatino Linotype',Palatino,'Book Antiqua',serif", 'Palatino'], ["Garamond,'EB Garamond',Georgia,serif", 'Garamond'], ["'Times New Roman',Times,serif", 'Times']];
@@ -559,9 +562,9 @@
             const dn = (m, t) => m === 'pred' && cDef ? `${t} (${S.CARICO_BREVE[cDef] || cDef})` : t;
             return `<label class="off-ssel"><span>Chi paga</span><select data-smsel aria-label="Chi paga ${esc(x.label)}">${CH.map(([m, t]) => `<option value="${m}" ${d.modo === m ? 'selected' : ''}>${esc(dn(m, t))}${d.modo === 'pred' && m === cDef ? ' · di norma' : ''}</option>`).join('')}</select></label>`
               + (d.modo === 'parte' || d.modo === 'pred' ? `<label class="off-ssel"><span>Al cliente</span><select data-sqsel aria-label="Al cliente ${esc(x.label)}">${QU.map(([q, t]) => `<option value="${q}" ${(d.quota || '') === q ? 'selected' : ''}>${esc(q === '' && qDef ? `Predefinito (${qDef === 'separato' ? 'voce separata' : 'totale unico'})` : t)}</option>`).join('')}</select></label>` : '')
-              + `<label class="off-ssel"><span>Prezzo</span><select data-sfsel aria-label="Prezzo di ${esc(x.label)}"><option value="">Da scheda villa</option><option value="imp" ${(o.srv[x.key] || {}).fonte === 'imp' ? 'selected' : ''}>Predefinito</option></select></label>`
+              + `<label class="off-ssel"><span>Prezzo</span><select data-sfsel aria-label="Prezzo di ${esc(x.label)}">${[['', 'Da scheda villa'], ['imp', 'Predefinito'], ['forz', 'Forzato']].map(([f, t]) => `<option value="${f}" ${fonteDi(o.srv[x.key] || {}) === f ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
               + extraInline(x, d); })()}</div>${d.on && d.modo === 'pred' ? `<small class="note off-srv-who">${esc(chiInclude(x.key))}${nEcc ? ` · <span class="off-ecc" title="${esc(cv.ecc.map(v => v.name + ': ' + S.CARICO_BREVE[S.caricoDef(st, v, x.key, o.tariff)]).join(', '))}">${nEcc} ${nEcc === 1 ? 'villa' : 'ville'} eccezione: ${esc(cv.ecc.map(v => v.name).join(', '))}</span>` : ''}</small>` : ''}</td>
-        <td><input data-sprz inputmode="numeric" value="${esc(d.prezzo)}" placeholder="${(o.srv[x.key] || {}).fonte === 'imp' ? 'predefinito' : 'da scheda villa'}" title="${d.modo === 'esmeralda' || d.modo === 'proprietario' ? 'Omaggio: il valore mostrato (non sommato al totale). ' : ''}Vuoto: per ogni villa il prezzo della sua scheda (o quello di Impostazioni). Scritto: uguale per tutte le ville; 0 = senza prezzo" ${d.on ? '' : 'disabled'} aria-label="Prezzo di ${esc(x.label)}"></td></tr>`}` + extraRow(x, d); }).join('');
+        <td>${fonteDi(o.srv[x.key] || {}) === 'forz' ? `<input data-sprz inputmode="numeric" value="${esc(d.prezzo)}" placeholder="prezzo forzato" title="${d.modo === 'esmeralda' || d.modo === 'proprietario' ? 'Omaggio: il valore mostrato (non sommato al totale). ' : ''}Prezzo forzato: uguale per tutte le ville; 0 = senza prezzo; vuoto = come Da scheda villa" aria-label="Prezzo forzato di ${esc(x.label)}">` : ''}</td></tr>`}` + extraRow(x, d); }).join('');
     };
     // sotto il servizio spuntato: ospiti occupanti (se il prezzo li usa), giorni (servizi al giorno) o settimane (a settimana) e il personale a ore
     // (v290) senza personale: ospiti e giorni/settimane/ore sulla riga del servizio, accanto ai menu
@@ -595,7 +598,7 @@
         const forz = z.on === true || z.on === false, attiva = forz ? z.on : autoOn;
         return `<div class="off-ore-f${attiva ? '' : ' off-fig-no'}"><label class="off-fig-on" title="${forz ? 'Forzata a mano' : 'Automatica: secondo ' + cosa}"><input type="checkbox" data-ofon="${esc(k)}|${esc(f.id)}" ${attiva ? 'checked' : ''}><b>${esc(f.it)}</b>${forz ? `<button type="button" class="off-fig-auto" data-ofauto="${esc(k)}|${esc(f.id)}" title="Torna automatica (secondo ${cosa})">↺</button>` : ''}</label><small class="note">${f.da > 1 ? 'da ' + f.da + ' ' + cosa : 'sempre'}</small><span><input data-ofv="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(z.vendita != null ? String(z.vendita) : '')}" placeholder="${esc(f2(f.vendita))}"> ${S.isGiorn(st, k) ? S.lblPrezzo(st, k) : '€/h'}</span>${S.isGiorn(st, k) ? '' : `<span><input data-ofo="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(z.ore != null ? String(z.ore) : '')}" placeholder="${esc(f2(f.ore))}"> ${hl}</span>`}${u.giornaliero ? `<span><input data-ofgg="${esc(k)}|${esc(f.id)}" inputmode="numeric" value="${esc(z.gg != null ? String(z.gg) : '')}" placeholder="${S.ggOk(f.gg) != null ? f.gg : 7}" title="Giorni a settimana di questa figura (vuoto = di norma)"> gg/sett.</span>` : ''}</div>`; }).join('') : ''}</div></details></td></tr>`; };
     // riepilogo interno: valore pieno del servizio e parte compresa dalla scheda villa (proprietario), da mostrare in negativo
-    const pienoSrv = (v, k) => { const x = (o.srv[k] || {}).prezzo; if (x !== undefined && String(x).trim() !== '') return S.parseMoney(x); return prezzoSrvBase(v, k, true); };
+    const pienoSrv = (v, k) => { const x = srvDi(k).prezzo; if (x !== '') return S.parseMoney(x); return prezzoSrvBase(v, k, true); };
     const quotaVilla = (v, k) => { if (!v || !(v.serviziInclusi || []).includes(k) || srvDi(k).modo !== 'pred') return 0; const pn = pienoSrv(v, k); if (typeof pn !== 'number' || pn <= 0) return 0;
       if (!S.inclParte(v, k)) return pn; const pr = prezzoSrv(v, k); return Math.max(0, pn - (typeof pr === 'number' ? pr : 0)); };
     // omaggio scelto nell'offerta (Esmeralda o proprietario): valore pieno e in rosso tutto il valore in negativo
@@ -750,7 +753,7 @@
       if (on) { const sel = incSel().slice(); S.inclusioniDi(st).filter(i => i.servizio === k).forEach(i => { if (!sel.includes(i.id)) sel.push(i.id); }); o.incSel = sel; } drawSrv(); drawTexts(); save(); });
     // (v304) Prezzo: Da scheda villa (villa, se no Impostazioni) / Predefinito (sempre Impostazioni) → o.srv[k].fonte
     $('#off-srv').addEventListener('change', e => { const sf = e.target.closest('[data-sfsel]'); if (!sf) return; const k = e.target.closest('[data-ok]').dataset.ok;
-      o.srv[k] = Object.assign({}, o.srv[k]); if (sf.value) o.srv[k].fonte = sf.value; else delete o.srv[k].fonte; drawSrv(); drawRiep(); drawTexts(); save(); });
+      o.srv[k] = Object.assign({}, o.srv[k]); o.srv[k].fonte = sf.value; if (sf.value !== 'forz') delete o.srv[k].prezzo; drawSrv(); if (sf.value === 'forz') { const i = $(`#off-srv [data-ok="${CSS.escape(k)}"] [data-sprz]`); if (i) i.focus(); } drawRiep(); drawTexts(); save(); });
     $('#off-srv').addEventListener('change', e => { const sm = e.target.closest('[data-smsel]'), sq = e.target.closest('[data-sqsel]'); if (!sm && !sq) return; const k = e.target.closest('[data-ok]').dataset.ok;
       if (sm) { const cur = Object.assign({}, o.srv[k]); delete cur.incluso; o.srv[k] = Object.assign(cur, { modo: sm.value }); }
       else { o.srv[k] = Object.assign({}, o.srv[k], { quota: sq.value || undefined }); if (!sq.value) delete o.srv[k].quota; }
