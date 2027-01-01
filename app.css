@@ -1737,3 +1737,4 @@ table.off-srv > thead > tr > th:last-child, #off-srv tr[data-ok] > td:last-child
 .v-srvp .vsp-tt .flag { padding: 0; border: 0; background: none; min-height: 0; width: auto; box-shadow: none; gap: 5px; }
 .v-srvp .vsp-tt .flag span { font-size: 13px; }
 table.prices.v-srvp .vsp-tt input { width: auto; margin: 0; }
+.v-srv-card .note { max-width: none; }

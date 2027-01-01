@@ -1427,7 +1427,7 @@ window.SDBStore.ready.then(function () {
       </div>
       <section class="card"><h2>Caratteristiche</h2><div class="grid">${FIELDS.caratteristiche.map(([k, l]) => inp(k, l)).join('')}</div>
         <label class="field" style="margin-top:12px"><span>Layout (contratto) <small class="note">un testo per italiano e inglese; vuoto = camere e bagni</small></span><textarea data-k="layout" rows="3" placeholder="es. Main villa: 4 double bedrooms en suite · Guest house: 2 twin bedrooms">${esc(v.layout || '')}</textarea></label></section>
-      <section class="card"><h2>Servizi della villa</h2><h3 class="v-srv-h3">Compresi nel prezzo</h3>
+      <section class="card v-srv-card"><h2>Servizi della villa</h2><h3 class="v-srv-h3">Compresi nel prezzo</h3>
         <p class="note">I servizi che in questa villa dà il proprietario, con la <b>quantità compresa</b> (ore al giorno, giorni a settimana, settimane; per il personale le ore di ogni figura). Nelle Offerte, se la quantità offerta è uguale o minore, il servizio risulta compreso per intero; se è maggiore il cliente paga solo la differenza (al cliente non si vede). Campi vuoti = compreso tutto. I servizi non aggiunti seguono Impostazioni.</p>
         <div class="v-srv" id="v-srv"></div>
         ${hiddenField('listino') ? '' : '<div id="v-srvp"></div>'}
