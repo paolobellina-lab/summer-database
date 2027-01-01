@@ -80,6 +80,9 @@ window.SDBStore.ready.then(function () {
       const pt = S.periodsFor(st, v, t); const i = pt.findIndex(p => p.from === from && p.to === to);
       if (i >= 0) { const s = S.priceAt(v, t, i, 'listino'), n = S.priceAt(v, t, i, 'netto'); if (typeof s === 'number') return { sale: s, net: typeof n === 'number' ? n : null, label: S.TARIFFE.find(x => x.key === t).label + ' · ' + pt[i].label }; }
     }
+    // (v298) date su settimane intere di 14 notti o più: acquisti delle settimane + formula della tariffa delle notti (non la somma delle vendite)
+    { const nn = S.diffDays(from, to), tar = S.tarDaNotti(nn), pt = v.pricing && v.pricing[tar];
+      if (nn >= 14 && pt) { const aq = S.acqSett(st, v, from, to); if (typeof aq === 'number') { const sp = S.salePrice(aq, S.parDi(pt, tar), 0, null); if (typeof sp === 'number') return { sale: sp, net: aq, label: 'Acquisto delle settimane + ricarichi ' + S.TARIFFE.find(x => x.key === tar).label.toLowerCase() }; } } }
     const wk = S.periodsFor(st, v, 'settimanale'); let d = from, sale = 0, net = 0, k = 0;
     while (d < to) {
       const i = wk.findIndex(p => p.from === d); if (i < 0) return null;
@@ -1555,7 +1558,7 @@ window.SDBStore.ready.then(function () {
         </div>
         <div class="tbl-wrap"><table class="prices"><thead><tr><th>Periodo</th><th>Acquisto (netto)</th><th>Rettifica</th><th style="text-align:right">Vendita (listino)</th><th style="text-align:right">Guadagno<small class="lbl-sub">dopo l'agenzia</small></th></tr></thead><tbody>
           ${per.map((pp, i) => `<tr data-i="${i}"><td class="per">${t !== 'settimanale' && v.periodi && v.periodi[t] ? `${esc(pp.label)}<span class="per-edit"><input type="date" data-vp="${i}" data-vk="from" value="${esc(pp.from)}"><input type="date" data-vp="${i}" data-vk="to" value="${esc(pp.to)}"></span>` : `${esc(pp.label)}${pp.label.includes(S.dm(pp.from)) ? '' : `<small>${S.dm(pp.from)} → ${S.dm(pp.to)}</small>`}`}</td>
-            <td><input data-f="acquisto" data-i="${i}" inputmode="numeric" value="${esc(fmtIn(p.acquisto[i]))}" placeholder="—"></td>
+            <td><input data-f="acquisto" data-i="${i}" inputmode="numeric" value="${esc(fmtIn(p.acquisto[i]))}" placeholder="${(() => { const z = S.acqDaSett(v, t, i); return z === 'ND' ? 'ND (dalle settimane)' : typeof z === 'number' ? esc(fmtIn(z)) : '—'; })()}" title="Vuoto = somma degli acquisti delle settimane del periodo"></td>
             <td><input class="adj" data-f="rettifica" data-i="${i}" inputmode="numeric" value="${esc(p.rettifica[i] ? fmtIn(p.rettifica[i]) : '')}" placeholder="0"></td>
             <td class="sale" data-sale="${i}"></td><td class="mg" data-mg="${i}"></td></tr>`).join('')}
         </tbody></table></div>
@@ -1604,9 +1607,8 @@ window.SDBStore.ready.then(function () {
         upd(i); save();
       }));
       function upd(i) {
-        const sale = S.salePrice(p.acquisto[i], p, p.rettifica[i], p.fisso[i]);
-        const c = $(`[data-sale="${i}"]`, box); c.textContent = sale === null ? '—' : S.money(sale); c.classList.toggle('nd', sale === 'ND' || sale === null);
-        const acq = p.acquisto[i];
+        const acq = S.acqAt(v, t, i), daS = S.acqDaSett(v, t, i) != null, sale = S.salePrice(acq, S.parDi(p, t), p.rettifica[i], p.fisso[i]);
+        const c = $(`[data-sale="${i}"]`, box); c.textContent = sale === null ? '—' : S.money(sale) + (daS && sale !== 'ND' ? ' *' : ''); c.title = daS ? 'Calcolato dalla somma degli acquisti settimanali' : ''; c.classList.toggle('nd', sale === 'ND' || sale === null);
         // guadagno dopo la commissione massima dell'agenzia: vendita − acquisto − agenzia × vendita
         const ag = p.agenzia === undefined || p.agenzia === null || p.agenzia === '' ? S.AGENZIA_DEF : (Number(p.agenzia) || 0);
         $(`[data-mg="${i}"]`, box).textContent = typeof sale === 'number' && typeof acq === 'number' ? S.money(Math.round(sale - acq - sale * ag)) : '';

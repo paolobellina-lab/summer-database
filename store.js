@@ -177,7 +177,9 @@
       const out = {};
       S.TARIFFE.forEach(t => {
         const p = v.pricing && v.pricing[t.key]; if (!p) return;
-        out[t.key] = (p.acquisto || []).map((a, i) => { const x = S.salePrice(a, p, p.rettifica ? p.rettifica[i] : 0, p.fisso ? p.fisso[i] : null); return x === undefined ? null : x; });
+        // (v298) S.priceAt: senza acquisto scritto, le tariffe lunghe partono dalla somma degli acquisti settimanali
+        if (state.settings) S.setStg(state.settings);
+        out[t.key] = (p.acquisto || []).map((a, i) => { const x = S.priceAt(v, t.key, i, 'listino'); return x === undefined ? null : x; });
       });
       return out;
     }

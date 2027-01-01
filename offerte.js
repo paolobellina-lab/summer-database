@@ -254,16 +254,16 @@
     const listinoAt = (v, ix) => { const x = S.priceAt(v, o.tariff, ix, 'listino'); const p = v.pricing && v.pricing[o.tariff];
       if (typeof x !== 'number' || !p) return x; const tolti = srvToltiListino(v); if (!tolti.length) return x;
       const meno = tolti.reduce((t, y) => t + prezzoListinoSrv(v, y.key), 0); if (!meno) return x;
-      const y = S.salePrice(p.acquisto ? p.acquisto[ix] : null, Object.assign({}, p, { spese: Math.max(0, (Number(p.spese) || 0) - meno) }), p.rettifica ? p.rettifica[ix] : 0, p.fisso ? p.fisso[ix] : null);
+      const y = S.salePrice(S.acqAt(v, o.tariff, ix), Object.assign({}, S.parDi(p, o.tariff), { spese: Math.max(0, (Number(p.spese) || 0) - meno) }), p.rettifica ? p.rettifica[ix] : 0, p.fisso ? p.fisso[ix] : null);
       return typeof y === 'number' ? y : x; };
     const listinoOf = v => { if (!isSh(o.tariff, o.idx)) return listinoAt(v, o.idx);
       const i = o.idx - SH, a = listinoAt(v, i), b = listinoAt(v, i + 1); if (a === 'ND' || b === 'ND') return 'ND';
       const arr = Number(((v.pricing || {}).bisettimanale || {}).arrotonda) || 0, tondo = n => arr > 0 ? Math.ceil(n / arr) * arr : Math.round(n);
       if (typeof a === 'number' && typeof b === 'number') return tondo((a + b) / 2);
-      // manca un bisettimanale: le due settimane del settimanale
-      const p = perOf(v); if (!p) return null; const wk = S.periodsFor(st, v, 'settimanale');
-      const w = [p.from, addD(p.from, 7)].map(d => { const j = wk.findIndex(x => x.from === d); return j < 0 ? null : S.priceAt(v, 'settimanale', j, 'listino'); });
-      if (w.includes('ND')) return 'ND'; return w.every(z => typeof z === 'number') ? w[0] + w[1] : null; };
+      // (v298) manca un bisettimanale: acquisto delle due settimane + formula del bisettimanale (spese servizi del periodo)
+      const p = perOf(v), pb = (v.pricing || {}).bisettimanale; if (!p) return null;
+      if (!pb) return null; const aq = S.acqSett(st, v, p.from, addD(p.from, 14)); if (aq === 'ND') return 'ND'; if (typeof aq !== 'number') return null;
+      const y = S.salePrice(aq, S.parDi(pb, 'bisettimanale'), 0, null); return typeof y === 'number' ? y : null; };
     const stato = v => {
       const p = perOf(v); if (!p) return 'nd';
       const pr = listinoOf(v); if (pr === 'ND') return 'nd';

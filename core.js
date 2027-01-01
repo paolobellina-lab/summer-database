@@ -137,6 +137,25 @@
     return base + (Number(rett) || 0);
   }
 
+  /* (v298) tariffe oltre la settimanale senza acquisto scritto: acquisto = somma degli acquisti delle settimane del periodo
+     (settimane intere del listino settimanale; una settimana ND → ND; una mancante → nessun prezzo), poi la formula della tariffa scelta
+     (margine, minimo, agenzia, arrotondamento e spese servizi del periodo, già calcolate per quella tariffa: i servizi a soggiorno non si moltiplicano). */
+  let STG = null; const setStg = st => { STG = st || null; };
+  const stgNow = () => STG || (window.SDBStore && window.SDBStore.get && (window.SDBStore.get() || {}).settings) || null;
+  const perC = new WeakMap();
+  const perDi = (st, villa, t) => { let c = perC.get(villa); if (!c || c.st !== st || c.pe !== villa.periodi || c.ca !== villa.cambio) { c = { st, pe: villa.periodi, ca: villa.cambio, m: {} }; perC.set(villa, c); }
+    return c.m[t] || (c.m[t] = periodsFor(st, villa, t)); };
+  const vuotoA = a => a === null || a === undefined || a === '';
+  const acqSett = (st, villa, from, to) => { const pw = villa && villa.pricing && villa.pricing.settimanale; if (!st || !pw || !from || !to) return null;
+    const wk = perDi(st, villa, 'settimanale'), pa = pw.acquisto || []; let d = from, tot = 0, k = 0, nd = false;
+    while (d < to) { const j = wk.findIndex(x => x.from === d); if (j < 0) return null; const a = pa[j]; if (vuotoA(a)) return null;
+      if (String(a).toUpperCase() === 'ND') nd = true; else { const n = Number(a); if (!isFinite(n)) return null; tot += n; } d = wk[j].to; k++; }
+    return d === to && k ? (nd ? 'ND' : tot) : null; };
+  // acquisto del periodo: scritto, altrimenti (non settimanale) dalle settimane
+  const acqAt = (villa, tariff, i) => { const p = villa.pricing && villa.pricing[tariff], a = p && p.acquisto ? p.acquisto[i] : null;
+    if (!vuotoA(a) || tariff === 'settimanale') return a; const st = stgNow(); if (!st) return a; const per = perDi(st, villa, tariff)[i]; return per ? acqSett(st, villa, per.from, per.to) : a; };
+  const acqDaSett = (villa, tariff, i) => { const p = villa.pricing && villa.pricing[tariff], a = p && p.acquisto ? p.acquisto[i] : null; return vuotoA(a) && tariff !== 'settimanale' ? acqAt(villa, tariff, i) : null; };
+
   function priceAt(villa, tariff, i, mode) {
     const p = villa.pricing && villa.pricing[tariff];
     if (!p) {
@@ -146,13 +165,16 @@
       if (x === 'ND') return 'ND';
       return mode === 'netto' ? null : Number(x);
     }
-    const acq = p.acquisto ? p.acquisto[i] : null;
+    const acq = acqAt(villa, tariff, i);
     if (mode === 'netto') {
       if (acq === null || acq === undefined || acq === '') return null;
       return String(acq).toUpperCase() === 'ND' ? 'ND' : Number(acq);
     }
-    return salePrice(acq, p, p.rettifica ? p.rettifica[i] : 0, p.fisso ? p.fisso[i] : null);
+    return salePrice(acq, parDi(p, tariff), p.rettifica ? p.rettifica[i] : 0, p.fisso ? p.fisso[i] : null);
   }
+  // (v298) ricarichi del listino: quelli della scheda villa, i campi vuoti da Impostazioni → Valori iniziali della tariffa
+  function parDi(p, tariff) { const st = stgNow(), d = st && st.defaults && st.defaults[tariff]; if (!d) return p; const x = Object.assign({}, p);
+    ['margine', 'minimo', 'agenzia', 'arrotonda'].forEach(k => { if (vuotoA(x[k]) && !vuotoA(d[k])) x[k] = d[k]; }); return x; }
 
   function emptyPricing(settings) {
     const out = {};
@@ -388,5 +410,5 @@
   // (v292) carte di credito nominali: meta/settings.carte = [{ id, nome, persone: [email] }]; la carta di una spesa = quella della persona
   const carteDi = st => (Array.isArray(st && st.carte) ? st.carte : []).filter(c => c && c.id);
   const cartaDi = (st, email) => { const e = String(email || '').toLowerCase(); const c = carteDi(st).find(x => (x.persone || []).map(y => String(y).toLowerCase()).includes(e)); return c ? c.id : null; };
-  window.SDB = { stV, acqV, soloNotti, srvGiorniK, ggOk, giorniDa, ggSettDi, ggSettSet, carteDi, cartaDi, esclTarDi, inclParte, inclQ, lblPrezzo, oreOrarie, isGiorn, REG_GIORNO, quotaTarDi, TAR_BREVE, predefTarDi, tarDaNotti, isOre, perCamere, regolaDi, unitaDi, srvGiorni, REG_PERS, figureDi, oreCalc, nomeFigure, fasceDi, srvAdatta, srvPrezzoV, REGOLE, numCampo, predefSet, migraCarichi, voceKey, isVoceKey, voceNome, CARICHI, CARICO_LABEL, CARICO_BREVE, caricoSet, caricoDef, caricoDi, TAR_SETT, MARGINE_MIN, AGENZIA_DEF, srvUnita, srvSettimane, srvFattore, srvPrezzo, MARE, mareLivello, mareLabel, INCLUSIONI, inclusioniDi, CAMPI_SCHEDA, CAMPI_NASCOSTI_DEFAULT, nascostiDi, periodsFor, autoPeriods, autoPeriodsFor, cambioDi, STATUS_COLOR, PALETTE, inkFor, DAY, MESI, MESI_L, GG, parse, iso, addDays, diffDays, dm, dmy, TARIFFE, STATI, defaultSettings, defaultPeriods, salePrice, priceAt, emptyPricing, money, short, parseMoney, uid };
+  window.SDB = { parDi, setStg, acqSett, acqAt, acqDaSett, stV, acqV, soloNotti, srvGiorniK, ggOk, giorniDa, ggSettDi, ggSettSet, carteDi, cartaDi, esclTarDi, inclParte, inclQ, lblPrezzo, oreOrarie, isGiorn, REG_GIORNO, quotaTarDi, TAR_BREVE, predefTarDi, tarDaNotti, isOre, perCamere, regolaDi, unitaDi, srvGiorni, REG_PERS, figureDi, oreCalc, nomeFigure, fasceDi, srvAdatta, srvPrezzoV, REGOLE, numCampo, predefSet, migraCarichi, voceKey, isVoceKey, voceNome, CARICHI, CARICO_LABEL, CARICO_BREVE, caricoSet, caricoDef, caricoDi, TAR_SETT, MARGINE_MIN, AGENZIA_DEF, srvUnita, srvSettimane, srvFattore, srvPrezzo, MARE, mareLivello, mareLabel, INCLUSIONI, inclusioniDi, CAMPI_SCHEDA, CAMPI_NASCOSTI_DEFAULT, nascostiDi, periodsFor, autoPeriods, autoPeriodsFor, cambioDi, STATUS_COLOR, PALETTE, inkFor, DAY, MESI, MESI_L, GG, parse, iso, addDays, diffDays, dm, dmy, TARIFFE, STATI, defaultSettings, defaultPeriods, salePrice, priceAt, emptyPricing, money, short, parseMoney, uid };
 })();
