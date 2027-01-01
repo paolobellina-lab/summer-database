@@ -1714,3 +1714,10 @@ table.off-srv > thead > tr > th:last-child, #off-srv tr[data-ok] > td:last-child
 #off-srv .off-srv-sel { column-gap: 12px; }
 #off-srv tr[data-ok] > td:last-child input { width: 118px; font-size: 13px; }
 .cc-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; cursor: pointer; } /* v292 Impostazioni → Carte di credito */
+/* v294 colonna "giorni a settimana" delle figure */
+.dlg-pvar .pv-gg .pv-gr { grid-template-columns: 1.3fr 1.1fr 62px repeat(3, 76px) auto; }
+.dlg-pvar .pv-gg .pv-gr.acq { grid-template-columns: 1.3fr 1.1fr 62px repeat(4, 76px) auto; }
+.dlg-pvar .pv-gd.pv-gg .pv-gr { grid-template-columns: 1.3fr 1.1fr 62px 90px 76px auto; }
+.dlg-pvar .pv-gd.pv-gg .pv-gr.acq { grid-template-columns: 1.3fr 1.1fr 62px repeat(2, 90px) 76px auto; }
+.dlg-pvar .pv-gr input[data-ggg] { text-align: right; }
+@media (max-width: 640px) { .dlg-pvar .pv-gg .pv-gr, .dlg-pvar .pv-gg .pv-gr.acq { grid-template-columns: 1fr 1fr 1fr; } }
