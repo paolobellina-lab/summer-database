@@ -162,7 +162,22 @@
   // acquisto di date qualsiasi: prima la tariffa più lunga che le copre esattamente, poi le più corte, fino al settimanale; sotto = solo tariffe più corte di 'sotto'
   const acqSett = (st, villa, from, to, sotto) => { if (!st || !villa || !villa.pricing || !from || !to) return null; const lim = sotto ? TAR_ORD.indexOf(sotto) : TAR_ORD.length;
     for (let x = lim - 1; x >= 0; x--) { const r = acqTile(st, villa, TAR_ORD[x], from, to); if (r != null) return r; const mi = x > 0 ? acqMisto(st, villa, x, from, to) : null; if (mi != null) return mi;
-      const m = x > 0 ? acqMedia(st, villa, TAR_ORD[x], from, to) : null; if (m != null) return m; } return null; };
+      if (x === lim - 1) { const m = acqMediaMista(st, villa, lim, from, to); if (m != null) return m; } } return null; };
+  /* (v303) media per notte mista: ogni notte prende il periodo della tariffa più lunga (più corta di 'sotto') che la contiene e ha un acquisto,
+     valore = acquisto ÷ notti del periodo; così i buchi tra i periodi (es. la settimana fuori dai bisettimanali, o date dei mesi non al sabato) si coprono con le tariffe più corte */
+  const acqMediaMista = (st, villa, lim, from, to) => { const tn = diffDays(from, to); if (!(tn > 0) || !villa.pricing) return null; let tot = 0, nd = false;
+    const pts = TAR_ORD.slice(0, lim).map(t => villa.pricing[t] ? perDi(st, villa, t) : []);
+    // notti fuori da tutti i periodi (es. il 30–31 ottobre oltre l'ultima settimana): valgono come la notte vicina, al massimo 3
+    let ult = null, attesa = 0, fuori = 0;
+    for (let d = from, k = 0; k < tn; k++, d = addDay(d)) { let ok = false, fuoriTutti = true; const t0 = tot;
+      for (let x = lim - 1; x >= 0 && !ok; x--) { const t = TAR_ORD[x], pt = pts[x], j = pt.findIndex(p => p.from <= d && d < p.to); if (j < 0) continue;
+        const a = t === 'settimanale' ? (villa.pricing.settimanale.acquisto || [])[j] : acqAt(villa, t, j); if (vuotoA(a)) continue;
+        if (String(a).toUpperCase() === 'ND') { nd = true; ok = true; continue; } const n = Number(a), pn = diffDays(pt[j].from, pt[j].to); if (!isFinite(n) || !(pn > 0)) continue; tot += n / pn; ok = true; }
+      if (!ok) { const dentro = pts.some(pt => pt.some(p => p.from <= d && d < p.to)); if (dentro || ++fuori > 3) return null; if (ult != null) tot += ult; else attesa++; continue; }
+      if (tot > t0) { ult = tot - t0; if (attesa) { tot += ult * attesa; attesa = 0; } } }
+    if (attesa) return null;
+    return nd ? 'ND' : Math.round(tot); };
+  const addDay = d => new Date(parse(d) + DAY).toISOString().slice(0, 10);
   // (v301) periodi della tariffa x dove ci sono, le parti che restano fuori con le tariffe più corte (es. mese = due bisettimane + la settimana rimasta)
   const acqMisto = (st, villa, x, from, to) => { let d = from, tot = 0, nd = false, usati = 0;
     while (d < to) { let ok = false;
