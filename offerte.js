@@ -107,7 +107,7 @@
     const ggSel = k => { const g = (o.srvOre[k] || {})._gg; return Array.isArray(g) ? g : [0, 1, 2, 3, 4, 5, 6]; };
     // servizi al giorno: giorni = notti + 1 (dal giorno di arrivo a quello di partenza compresi); "Solo weekend" conta i sabati e le domeniche; _n = giorni scritti a mano
     const giorniOre = (k, pe) => { const uu = S.srvUnita(st, k); if (!uu.giornaliero && !(uu.orario && S.ggSettSet(st, k) != null)) return null; const nn = (o.srvOre[k] || {})._n; if (nn != null && nn !== '' && Number(nn) >= 0) return Number(nn); const g = ggSel(k); if (g.length === 7 || !pe || !pe.from || !pe.to) return g.length === 7 ? null : pe && pe.from && pe.to ? 0 : null; let n = 0;
-      for (let d = new Date(pe.from + 'T00:00:00'), e = new Date(pe.to + 'T00:00:00'); d <= e; d.setDate(d.getDate() + 1)) if (g.includes(d.getDay())) n++; return n; };
+      for (let d = new Date(pe.from + 'T00:00:00'), e = new Date(pe.to + 'T00:00:00'), sn = S.soloNotti(st, k); sn ? d < e : d <= e; d.setDate(d.getDate() + 1)) if (g.includes(d.getDay())) n++; return n; };
     // servizi a settimana: settimane scritte nell'offerta (_s); vuoto = notti / 7
     // servizi a ore (senza personale): ore scritte nell'offerta (_h); vuoto = ore di norma di Impostazioni
     const oreH = k => { if (!S.srvUnita(st, k).orario) return null; const h = (o.srvOre[k] || {})._h; return h != null && h !== '' && Number(h) >= 0 ? Number(h) : null; };
@@ -561,7 +561,7 @@
       const v0 = scelte()[0], pe = v0 ? perOf(v0) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : null;
       return (osp ? ospIn(k) : '') + tempoDi(k, u, pe, notti); };
     // (v294) giorni di norma = giorni a settimana di Impostazioni × notti ÷ 7 (per eccesso); il personale ha i giorni per figura
-    const ggTempo = (k, u, pe, notti) => { const tot = notti != null ? notti + 1 : null, n0 = giorniOre(k, pe), dn = notti != null && !S.isOre(st, k) ? S.giorniDa(S.ggSettDi(st, k), notti) : tot;
+    const ggTempo = (k, u, pe, notti) => { const tot = notti != null ? S.srvGiorniK(st, k, notti) : null, n0 = giorniOre(k, pe), dn = notti != null && !S.isOre(st, k) ? S.giorniDa(S.ggSettDi(st, k), notti, S.soloNotti(st, k)) : tot;
           return `<span class="off-gg" data-ogg="${esc(k)}"><span class="off-ggn"><input data-ogn="${esc(k)}" inputmode="numeric" value="${esc(String(n0 != null ? n0 : dn != null ? dn : ''))}" title="Giorni con il servizio (notti + 1): si calcola dai giorni scelti, oppure scrivilo tu">gg / ${tot != null ? tot : '—'}gg</span><button type="button" class="btn small" data-gwe>Solo weekend</button><button type="button" class="btn small" data-gall>Tutti</button></span>`; };
     const tempoDi = (k, u, pe, notti) => u.giornaliero ? ggTempo(k, u, pe, notti)
         : u.settimanale ? (() => { const tot = notti != null ? Math.round(notti / 7 * 100) / 100 : null, s0 = settOre(k), f = z => String(z).replace('.', ',');
@@ -576,7 +576,7 @@
       const ov = o.srvOre[k] || {}, f2 = v => typeof v === 'number' ? String(v).replace('.', ',') : '';
       // (v290) personale in un riquadro che si apre con un clic; chiuso mostra figure attive, giorni e ospiti
       const attive = S.figureDi(st, k).filter(f => { const z = ov[f.id] || {}; if (z.on === true || z.on === false) return z.on; return (scelte().length ? scelte() : [null]).some(v => S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: Object.assign({}, ov, { [f.id]: Object.assign({}, z, { on: undefined }) }) }).righe.some(r => r.id === f.id)); });
-      const ggTxt = u.giornaliero ? (() => { const n0 = giorniOre(k, pe), tot = notti != null ? notti + 1 : null; const n = n0 != null ? n0 : tot; return n != null ? `${n} gg` : ''; })() : u.settimanale ? (() => { const s0 = settOre(k), tot = notti != null ? Math.round(notti / 7 * 100) / 100 : null, n = s0 != null ? s0 : tot; return n != null ? `${String(n).replace('.', ',')} sett.` : ''; })() : '';
+      const ggTxt = u.giornaliero ? (() => { const n0 = giorniOre(k, pe), tot = notti != null ? S.srvGiorniK(st, k, notti) : null; const n = n0 != null ? n0 : tot; return n != null ? `${n} gg` : ''; })() : u.settimanale ? (() => { const s0 = settOre(k), tot = notti != null ? Math.round(notti / 7 * 100) / 100 : null, n = s0 != null ? s0 : tot; return n != null ? `${String(n).replace('.', ',')} sett.` : ''; })() : '';
       const riass = [attive.length ? attive.map(f => f.it).join(' + ') : 'nessuna figura', ggTxt, osp && ospK(k) ? ospK(k) + ' ospiti' : ''].filter(Boolean).join(' · ');
       const aperto = !!(o.srvAperti || {})[k];
       return `<tr class="off-ore-r"><td colspan="3"><details class="off-ore-d" data-okd="${esc(k)}" ${aperto ? 'open' : ''}><summary>Personale: <b>${esc(riass)}</b></summary><div class="off-ore"><div class="off-ore-h"><span class="note">${nota}</span>${osp ? ospIn(k) : ''}${tempo}</div>
