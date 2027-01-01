@@ -161,7 +161,16 @@
   const TAR_ORD = ['settimanale', 'bisettimanale', 'mensile', 'bimensile'];
   // acquisto di date qualsiasi: prima la tariffa più lunga che le copre esattamente, poi le più corte, fino al settimanale; sotto = solo tariffe più corte di 'sotto'
   const acqSett = (st, villa, from, to, sotto) => { if (!st || !villa || !villa.pricing || !from || !to) return null; const lim = sotto ? TAR_ORD.indexOf(sotto) : TAR_ORD.length;
-    for (let x = lim - 1; x >= 0; x--) { const r = acqTile(st, villa, TAR_ORD[x], from, to); if (r != null) return r; const m = x > 0 ? acqMedia(st, villa, TAR_ORD[x], from, to) : null; if (m != null) return m; } return null; };
+    for (let x = lim - 1; x >= 0; x--) { const r = acqTile(st, villa, TAR_ORD[x], from, to); if (r != null) return r; const mi = x > 0 ? acqMisto(st, villa, x, from, to) : null; if (mi != null) return mi;
+      const m = x > 0 ? acqMedia(st, villa, TAR_ORD[x], from, to) : null; if (m != null) return m; } return null; };
+  // (v301) periodi della tariffa x dove ci sono, le parti che restano fuori con le tariffe più corte (es. mese = due bisettimane + la settimana rimasta)
+  const acqMisto = (st, villa, x, from, to) => { let d = from, tot = 0, nd = false, usati = 0;
+    while (d < to) { let ok = false;
+      for (let y = x; y >= 0 && !ok; y--) { const t = TAR_ORD[y]; if (!villa.pricing || !villa.pricing[t]) continue; const pt = perDi(st, villa, t), j = pt.findIndex(p => p.from === d && p.to <= to); if (j < 0) continue;
+        const a = t === 'settimanale' ? (villa.pricing.settimanale.acquisto || [])[j] : acqAt(villa, t, j); if (vuotoA(a)) continue;
+        if (String(a).toUpperCase() === 'ND') nd = true; else { const n = Number(a); if (!isFinite(n)) continue; tot += n; } if (y === x) usati++; d = pt[j].to; ok = true; }
+      if (!ok) return null; }
+    return usati ? (nd ? 'ND' : tot) : null; };
   // acquisto del periodo: scritto, altrimenti (non settimanale) dai periodi della tariffa più corta (bimensile ← mesi, mese ← bisettimane, … ← settimane)
   const acqAt = (villa, tariff, i) => { const p = villa.pricing && villa.pricing[tariff], a = p && p.acquisto ? p.acquisto[i] : null;
     if (!vuotoA(a) || tariff === 'settimanale') return a; const st = stgNow(); if (!st) return a; const per = perDi(st, villa, tariff)[i]; return per ? acqSett(st, villa, per.from, per.to, tariff) : a; };
