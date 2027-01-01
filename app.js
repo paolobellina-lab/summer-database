@@ -82,7 +82,7 @@ window.SDBStore.ready.then(function () {
     }
     // (v298) date su settimane intere di 14 notti o più: acquisti delle settimane + formula della tariffa delle notti (non la somma delle vendite)
     { const nn = S.diffDays(from, to), tar = S.tarDaNotti(nn), pt = v.pricing && v.pricing[tar];
-      if (nn >= 14 && pt) { const aq = S.acqSett(st, v, from, to); if (typeof aq === 'number') { const sp = S.salePrice(aq, S.parDi(pt, tar), 0, null); if (typeof sp === 'number') return { sale: sp, net: aq, label: 'Acquisto delle settimane + ricarichi ' + S.TARIFFE.find(x => x.key === tar).label.toLowerCase() }; } } }
+      if (nn >= 14 && pt) { const aq = S.acqSett(st, v, from, to, S.TARIFFE.map(x => x.key)[S.TARIFFE.findIndex(x => x.key === tar) + 1]); if (typeof aq === 'number') { const sp = S.salePrice(aq, S.parDi(pt, tar), 0, null); if (typeof sp === 'number') return { sale: sp, net: aq, label: 'Acquisto delle settimane + ricarichi ' + S.TARIFFE.find(x => x.key === tar).label.toLowerCase() }; } } }
     const wk = S.periodsFor(st, v, 'settimanale'); let d = from, sale = 0, net = 0, k = 0;
     while (d < to) {
       const i = wk.findIndex(p => p.from === d); if (i < 0) return null;

@@ -262,7 +262,7 @@
       if (typeof a === 'number' && typeof b === 'number') return tondo((a + b) / 2);
       // (v298) manca un bisettimanale: acquisto delle due settimane + formula del bisettimanale (spese servizi del periodo)
       const p = perOf(v), pb = (v.pricing || {}).bisettimanale; if (!p) return null;
-      if (!pb) return null; const aq = S.acqSett(st, v, p.from, addD(p.from, 14)); if (aq === 'ND') return 'ND'; if (typeof aq !== 'number') return null;
+      if (!pb) return null; const aq = S.acqSett(st, v, p.from, addD(p.from, 14), 'bisettimanale'); if (aq === 'ND') return 'ND'; if (typeof aq !== 'number') return null;
       const y = S.salePrice(aq, S.parDi(pb, 'bisettimanale'), 0, null); return typeof y === 'number' ? y : null; };
     const stato = v => {
       const p = perOf(v); if (!p) return 'nd';
