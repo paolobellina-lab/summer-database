@@ -228,8 +228,13 @@
        prezzo = media dei due bisettimanali, se ne manca uno la somma delle due settimane del settimanale, ND se uno dei due è ND */
     const SH = 1000, isSh = (tar, idx) => tar === 'bisettimanale' && idx >= SH;
     const addD = (d, n) => new Date(S.parse(d) + n * 864e5).toISOString().slice(0, 10);
+    // (v302) a cavallo anche con la settimana rimasta fuori dai bisettimanali (es. l'ultima di ottobre): seconda settimana del periodo + la settimana dopo
+    const shOk = (v, i) => { const ps = S.periodsFor(st, v, 'bisettimanale'), a = ps[i]; if (!a) return false; if (ps[i + 1]) return true;
+      return S.periodsFor(st, v, 'settimanale').some(w => w.from === a.to); };
     const perAt = (v, tar, idx) => { const ps = S.periodsFor(st, v, tar); if (!isSh(tar, idx)) return ps[idx] || null;
-      const a = ps[idx - SH], b = ps[idx - SH + 1]; if (!a || !b) return null;
+      const a = ps[idx - SH], b = ps[idx - SH + 1]; if (!a || !shOk(v, idx - SH)) return null;
+      if (!b || b.from !== a.to) { const wk = S.periodsFor(st, v, 'settimanale').find(w => w.from === a.to);
+        return { from: addD(a.to, -7), to: addD(a.to, 7), label: `${a.label || ''} 2ª sett. + ${wk ? wk.label : 'settimana dopo'} (a cavallo)`, cavallo: true }; }
       const ra = /^(.*?)\s*(\d+)ª\s*[–-]\s*(\d+)ª\s*sett\.?$/.exec(a.label || ''), rb = /^(.*?)\s*(\d+)ª\s*[–-]\s*(\d+)ª\s*sett\.?$/.exec(b.label || '');
       const label = ra && rb ? (ra[1] === rb[1] ? `${ra[1]} ${ra[3]}ª–${rb[2]}ª sett.` : `${ra[1]} ${ra[3]}ª sett. – ${rb[1]} ${rb[2]}ª sett.`) : null;
       return { from: addD(a.from, 7), to: addD(b.from, 7), label: label ? label + ' (a cavallo)' : `A cavallo tra ${a.label || ''} e ${b.label || ''}`, cavallo: true }; };
@@ -466,14 +471,17 @@
     const ridisegnaTutto = () => { $$('#off-tar button').forEach(x => x.classList.toggle('on', x.dataset.t === o.tariff)); drawPer(); drawList(); drawSrv(); drawRiep(); drawTexts(); save(); };
     const drawPer = () => {
       drawTabs();
-      const ps = baseP(), sh = o.tariff === 'bisettimanale'; if (isSh(o.tariff, o.idx) ? o.idx - SH >= ps.length - 1 : o.idx >= ps.length) o.idx = 0;
+      const ps = baseP(), sh = o.tariff === 'bisettimanale'; if (isSh(o.tariff, o.idx) ? !shOk(null, o.idx - SH) : o.idx >= ps.length) o.idx = 0;
       const p = perAt(null, o.tariff, o.idx);
       $('#off-persel').innerHTML = p ? `<b>${esc(o.tariff === 'settimanale' ? 'Settimana ' + (o.idx + 1) : p.label)}</b><span>${esc(S.dm(p.from) + ' → ' + S.dm(p.to))}</span>` : '<span class="note">Nessun periodo</span>';
       $('#off-prev').disabled = posOf(o.idx) <= 0; $('#off-next').disabled = posOf(o.idx) >= maxPos();
       if (!ps.length) { $('#off-cal').innerHTML = ''; return; }
       const idxB = d => { for (let i = 0; i < ps.length; i++) if (ps[i].from <= d && d < ps[i].to) return i; return -1; };
       // bisettimanale: clic sulla seconda settimana di un periodo = periodo a cavallo con la prima settimana del successivo
-      const idxOf = d => { const i = idxB(d); if (!sh || i < 0 || i >= ps.length - 1 || d < addD(ps[i].from, 7)) return i; return SH + i; };
+      const idxOf = d => { const i = idxB(d);
+        // settimana fuori dai bisettimanali: a cavallo con il periodo che finisce subito prima
+        if (sh && i < 0) { const j = ps.findIndex(x => x.to <= d && d < addD(x.to, 7)); return j >= 0 && shOk(null, j) ? SH + j : -1; }
+        if (!sh || i < 0 || d < addD(ps[i].to, -7) || !shOk(null, i)) return i; return SH + i; };
       const inSel = d => p && p.from <= d && d < p.to;
       const first = new Date(ps[0].from + 'T00:00:00Z'), last = new Date(ps[ps.length - 1].to + 'T00:00:00Z');
       let html = '';
@@ -491,8 +499,8 @@
     };
     const posOf = ix => o.tariff === 'bisettimanale' ? (ix >= SH ? 2 * (ix - SH) + 1 : 2 * ix) : ix;
     const daPos = k => o.tariff === 'bisettimanale' ? (k % 2 ? SH + (k - 1) / 2 : k / 2) : k;
-    const maxPos = () => { const n = baseP().length; return o.tariff === 'bisettimanale' ? 2 * (n - 1) : n - 1; };
-    const setIdx = i => { const ps = baseP(); if (!(isSh(o.tariff, i) ? i - SH >= 0 && i - SH < ps.length - 1 : i >= 0 && i < ps.length) || i === o.idx) return; o.idx = i; o.prezzi = {}; o.srvVilla = {}; drawPer(); drawList(); drawTexts(); save(); };
+    const maxPos = () => { const n = baseP().length; return o.tariff === 'bisettimanale' ? 2 * (n - 1) + (shOk(null, n - 1) ? 1 : 0) : n - 1; };
+    const setIdx = i => { const ps = baseP(); if (!(isSh(o.tariff, i) ? i - SH >= 0 && shOk(null, i - SH) : i >= 0 && i < ps.length) || i === o.idx) return; o.idx = i; o.prezzi = {}; o.srvVilla = {}; drawPer(); drawList(); drawTexts(); save(); };
     let visibili = [];
     const drawList = () => {
       const q = (o.q || '').trim().toLowerCase();
