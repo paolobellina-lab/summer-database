@@ -146,14 +146,18 @@
   const perDi = (st, villa, t) => { let c = perC.get(villa); if (!c || c.st !== st || c.pe !== villa.periodi || c.ca !== villa.cambio) { c = { st, pe: villa.periodi, ca: villa.cambio, m: {} }; perC.set(villa, c); }
     return c.m[t] || (c.m[t] = periodsFor(st, villa, t)); };
   const vuotoA = a => a === null || a === undefined || a === '';
-  const acqSett = (st, villa, from, to) => { const pw = villa && villa.pricing && villa.pricing.settimanale; if (!st || !pw || !from || !to) return null;
-    const wk = perDi(st, villa, 'settimanale'), pa = pw.acquisto || []; let d = from, tot = 0, k = 0, nd = false;
-    while (d < to) { const j = wk.findIndex(x => x.from === d); if (j < 0) return null; const a = pa[j]; if (vuotoA(a)) return null;
-      if (String(a).toUpperCase() === 'ND') nd = true; else { const n = Number(a); if (!isFinite(n)) return null; tot += n; } d = wk[j].to; k++; }
+  // (v299) periodo coperto esattamente dai periodi di una tariffa più corta: somma dei loro acquisti (scritti o, a loro volta, ricavati)
+  const acqTile = (st, villa, t, from, to) => { if (!villa.pricing || !villa.pricing[t]) return null; const pt = perDi(st, villa, t); let d = from, tot = 0, k = 0, nd = false;
+    while (d < to) { const j = pt.findIndex(x => x.from === d); if (j < 0) return null; const a = t === 'settimanale' ? (villa.pricing.settimanale.acquisto || [])[j] : acqAt(villa, t, j); if (vuotoA(a)) return null;
+      if (String(a).toUpperCase() === 'ND') nd = true; else { const n = Number(a); if (!isFinite(n)) return null; tot += n; } d = pt[j].to; k++; }
     return d === to && k ? (nd ? 'ND' : tot) : null; };
-  // acquisto del periodo: scritto, altrimenti (non settimanale) dalle settimane
+  const TAR_ORD = ['settimanale', 'bisettimanale', 'mensile', 'bimensile'];
+  // acquisto di date qualsiasi: prima la tariffa più lunga che le copre esattamente, poi le più corte, fino al settimanale; sotto = solo tariffe più corte di 'sotto'
+  const acqSett = (st, villa, from, to, sotto) => { if (!st || !villa || !villa.pricing || !from || !to) return null; const lim = sotto ? TAR_ORD.indexOf(sotto) : TAR_ORD.length;
+    for (let x = lim - 1; x >= 0; x--) { const r = acqTile(st, villa, TAR_ORD[x], from, to); if (r != null) return r; } return null; };
+  // acquisto del periodo: scritto, altrimenti (non settimanale) dai periodi della tariffa più corta (bimensile ← mesi, mese ← bisettimane, … ← settimane)
   const acqAt = (villa, tariff, i) => { const p = villa.pricing && villa.pricing[tariff], a = p && p.acquisto ? p.acquisto[i] : null;
-    if (!vuotoA(a) || tariff === 'settimanale') return a; const st = stgNow(); if (!st) return a; const per = perDi(st, villa, tariff)[i]; return per ? acqSett(st, villa, per.from, per.to) : a; };
+    if (!vuotoA(a) || tariff === 'settimanale') return a; const st = stgNow(); if (!st) return a; const per = perDi(st, villa, tariff)[i]; return per ? acqSett(st, villa, per.from, per.to, tariff) : a; };
   const acqDaSett = (villa, tariff, i) => { const p = villa.pricing && villa.pricing[tariff], a = p && p.acquisto ? p.acquisto[i] : null; return vuotoA(a) && tariff !== 'settimanale' ? acqAt(villa, tariff, i) : null; };
 
   function priceAt(villa, tariff, i, mode) {
