@@ -319,7 +319,7 @@
   const inclParte = (villa, k) => { if (!villa || !(villa.serviziInclusi || []).includes(k)) return null; const p = (villa.inclusiParte || {})[k]; return p && (typeof p.q === 'number' || ggOk(p.gg) != null || (p.fig && Object.keys(p.fig).length) || (p.figGg && Object.keys(p.figGg).length)) ? p : null; };
   const inclQ = (villa, k, fid) => { const p = inclParte(villa, k); if (!p) return 0; const z = fid ? (p.fig || {})[fid] : p.q; return typeof z === 'number' && z > 0 ? z : 0; };
   // opz.giorni / opz.settimane: valori scritti nella singola offerta (es. solo weekend, 1 settimana su 2); opz._q = quantità compresa dal proprietario da togliere
-  const srvFattore = (st, k, notti, opz) => { st = stV(st, opz && opz.villa); const u = srvUnita(st, k), o = opz || {}, q = o._q != null ? o._q : (isOre(st, k) || o.noIncl ? 0 : inclQ(o.villa, k)); // noIncl: a carico del cliente per scelta, senza la parte del proprietario
+  const srvFattore = (st, k, notti, opz) => { st = stV(st, opz && !opz.prezziImp && opz.villa); const u = srvUnita(st, k), o = opz || {}, q = o._q != null ? o._q : (isOre(st, k) || o.noIncl ? 0 : inclQ(o.villa, k)); // noIncl: a carico del cliente per scelta, senza la parte del proprietario
     const gScr = o.giorni != null && o.giorni !== '' ? Math.max(0, Number(o.giorni) || 0) : null, pp = o._q == null && !o.noIncl && !isOre(st, k) ? inclParte(o.villa, k) : null;
     if (u.giornaliero) { const sn = soloNotti(st, k), tot = gScr != null ? gScr : giorniDa(ggSettDi(st, k), notti, sn);
       // parte del proprietario in giorni a settimana (v294: inclusiParte[k].gg) o, per le schede vecchie, giorni in tutto (q)
@@ -349,7 +349,7 @@
     if (r && REG_PERS.includes(r.tipo)) return r;
     if (!d.v2 && d.unita === 'ore' && !(r && r.tipo)) return { tipo: 'personaleOspiti' };
     return r && r.tipo ? r : null; };
-  const srvAdatta = (st, k, base, opz) => { opz = opz || {}; if (opz.villa) { st = stV(st, opz.villa); if (opz.acq) opz = Object.assign({}, opz, { acq: acqV(opz.acq, opz.villa) }); } const d = ((st && st.prezziServizi) || {})[k] || {}, v = opz.villa || null; let p = base;
+  const srvAdatta = (st, k, base, opz) => { opz = opz || {}; if (opz.villa && !opz.prezziImp) { st = stV(st, opz.villa); if (opz.acq) opz = Object.assign({}, opz, { acq: acqV(opz.acq, opz.villa) }); } const d = ((st && st.prezziServizi) || {})[k] || {}, v = opz.villa || null; let p = base;
     const loc = v && v.location ? String(v.location).trim().toUpperCase() : '';
     if (loc) { const lv = opz.acq ? opz.acq[k + '@loc:' + loc] : ((d.loc || {})[loc] || {}).vendita; if (typeof lv === 'number') p = lv; }
     const r = d.regola; if (!r || !r.tipo || REG_PERS.includes(r.tipo)) return p;
@@ -372,7 +372,7 @@
   const FIG_DEF = [{ id: 'f1', it: 'Cuoco', en: 'Chef', da: 1, vendita: null, ore: 6 }];
   const figureDi = (st, k) => { const f = ((((st && st.prezziServizi) || {})[k]) || {}).figure; return Array.isArray(f) && f.length ? f : FIG_DEF; };
   const nOr = (x, y) => { const z = typeof x === 'string' ? Number(x.replace(/\./g, '').replace(',', '.')) : x; return typeof z === 'number' && isFinite(z) && String(x).trim() !== '' ? z : y; };
-  const oreCalc = (st, k, notti, opz) => { opz = opz || {}; if (opz.villa) { st = stV(st, opz.villa); if (opz.acq) opz = Object.assign({}, opz, { acq: acqV(opz.acq, opz.villa) }); } const v = opz.villa || null, over = opz.over || {};
+  const oreCalc = (st, k, notti, opz) => { opz = opz || {}; if (opz.villa && !opz.prezziImp) { st = stV(st, opz.villa); if (opz.acq) opz = Object.assign({}, opz, { acq: acqV(opz.acq, opz.villa) }); } const v = opz.villa || null, over = opz.over || {};
     const osp = (Number(opz.ospiti) > 0 ? Number(opz.ospiti) : numCampo(v && v.guests)) || 1, cam = numCampo(v && v.totalBedrooms) || 1, cc = perCamere(st, k), q = cc ? cam : osp;
     // le figure danno il prezzo di base (€/h × ore); l'unità moltiplica: al giorno × giorni, a settimana × settimane (coeff), a soggiorno una volta
     const gd = !oreOrarie(st, k), g = srvFattore(st, k, notti, { giorni: opz.giorni, settimane: opz.settimane }), u = srvUnita(st, k);
@@ -398,7 +398,7 @@
   // nomi delle figure attive per la mail: "Chef", "Chef and Butler", "Chef, Butler, extra Waiter and Kitchen Aid"
   const nomeFigure = (righe, lingua) => { const n = righe.map(r => (lingua === 'en' ? r.en : r.it) || r.it || r.en).filter(Boolean); const e = lingua === 'en' ? ' and ' : ' e ';
     return n.length < 2 ? (n[0] || '') : n.slice(0, -1).join(', ') + e + n[n.length - 1]; };
-  const srvPrezzoV = (st, k, base, notti, opz) => { const vv = opz && opz.villa;
+  const srvPrezzoV = (st, k, base, notti, opz) => { const vv = opz && !opz.prezziImp && opz.villa; // (v304) prezziImp: prezzi di Impostazioni anche se la villa ha i suoi
     if (vv) { if (opz.acq) { const a = (vv.pricing && vv.pricing.srvAcq || {})[k]; if (typeof a === 'number') base = a; } else { const p = (vv.prezziServizi || {})[k]; if (typeof p === 'number') base = p; } }
     if (isOre(st, k)) { const r = oreCalc(st, k, notti, opz); return opz && opz.acq ? r.acquisto : r.vendita; } return srvPrezzo(st, k, srvAdatta(st, k, base, opz), notti, opz); };
   // a carico di chi è un servizio: 'esmeralda' (incluso, lo paghiamo noi: spese servizi del listino), 'parte' (si somma al prezzo),

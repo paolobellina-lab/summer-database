@@ -95,7 +95,7 @@
     // prezzo "di base" (senza modifiche nell'offerta): scheda villa, altrimenti Impostazioni; se settimanale, sulle settimane del periodo
     const prezzoSrvBase = (v, k, pieno) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
       // "A carico cliente" scelto a mano: il cliente paga il 100%, anche se la scheda villa lo comprende (tutto o in parte)
-      const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: pieno || srvDi(k).modo === 'parte' };
+      const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: pieno || srvDi(k).modo === 'parte', prezziImp: (o.srv[k] || {}).fonte === 'imp' };
       const d = (st.prezziServizi || {})[k] || {};
       return S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, notti, Object.assign({ villa: v, ospiti: ospK(k), over: o.srvOre[k] }, tempo)); };
     // servizi a ore: giorni della settimana in cui c'è il servizio (o.srvOre[k]._gg = [0..6], 0 = domenica; mancante = tutti) → giorni del soggiorno che cadono in quei giorni
@@ -136,7 +136,7 @@
       return t.replace(new RegExp((n.length < 3 ? '\\bvilla\\s+' : '\\b(villa\\s+)?') + rx + '\\b', 'gi'), c); };
     const linkWb = v => [!conCod() && o.linkWB && vis(v, 'webBrochure') && String(v.webBrochure || '').trim(), conCod() && o.linkWBA && vis(v, 'webBrochureAnonima') && String(v.webBrochureAnonima || '').trim()].filter(u => u && /^https?:\/\//i.test(u));
     // servizi a ore (es. cuoco): il nome segue le figure presenti per gli ospiti della villa ("Chef and Butler")
-    const figOff = (k, v) => S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: o.srvOre[k] }).righe;
+    const figOff = (k, v) => S.oreCalc(st, k, 7, { villa: v, prezziImp: (o.srv[k] || {}).fonte === 'imp', ospiti: ospK(k), over: o.srvOre[k] }).righe;
     // ore previste nell'offerta per i servizi a ore: "Chef 6 h/giorno × 14 gg = 84 h; Butler …" (per la prenotazione)
     // parte compresa dal proprietario (solo uso interno: nella mail il servizio è intero)
     const parteTxt = (v, k) => { const p = S.inclParte(v, k); if (!p || srvDi(k).modo === 'parte') return ''; const u = S.srvUnita(st, k), nq = z => String(z).replace('.', ',');
@@ -144,13 +144,13 @@
       const z = S.isOre(st, k) ? S.figureDi(st, k).filter(f => (p.fig || {})[f.id]).map(f => `${f.it} ${uni ? nq(p.fig[f.id]) + ' ' + uni : 'compreso'}`).join(', ') : `${nq(p.q)} ${uni}`;
       return z ? 'A carico del proprietario: ' + z : ''; };
     const oreTxt = (k, v) => { if (!S.isOre(st, k) || S.isGiorn(st, k)) return null; const pe = perOf(v), n = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 7;
-      const r = S.oreCalc(st, k, n, { villa: v, ospiti: ospK(k), over: o.srvOre[k], giorni: giorniOre(k, pe), settimane: settOre(k) });
+      const r = S.oreCalc(st, k, n, { villa: v, prezziImp: (o.srv[k] || {}).fonte === 'imp', ospiti: ospK(k), over: o.srvOre[k], giorni: giorniOre(k, pe), settimane: settOre(k) });
       const un = r.unita === 'settimana' ? 'sett.' : r.unita === 'soggiorno' ? '' : 'gg', uh = r.unita === 'settimana' ? 'h/sett.' : r.unita === 'soggiorno' ? 'h' : 'h/giorno';
       const l = r.righe.filter(f => typeof f.ore === 'number').map(f => `${f.it || f.en} ${String(f.ore).replace('.', ',')} ${uh}${un ? ` × ${String(Math.round(f.giorni * 10) / 10).replace('.', ',')} ${un}` : ''} = ${String(Math.round(f.ore * f.giorni * 10) / 10).replace('.', ',')} h`);
       return l.length ? l.join('; ') : null; };
     // ore offerte al cliente (intere, senza la parte del proprietario): "Governante 8 h/giorno" o "6 h"
     const oreCli = (k, v) => { const en = o.lingua === 'en', f2 = z => String(Math.round(z * 10) / 10).replace('.', en ? '.' : ',');
-      if (S.isOre(st, k)) { if (S.isGiorn(st, k)) return ''; const r = S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: o.srvOre[k] }), uh = r.unita === 'settimana' ? (en ? 'h/week' : 'h/sett.') : r.unita === 'soggiorno' ? 'h' : (en ? 'h/day' : 'h/giorno');
+      if (S.isOre(st, k)) { if (S.isGiorn(st, k)) return ''; const r = S.oreCalc(st, k, 7, { villa: v, prezziImp: (o.srv[k] || {}).fonte === 'imp', ospiti: ospK(k), over: o.srvOre[k] }), uh = r.unita === 'settimana' ? (en ? 'h/week' : 'h/sett.') : r.unita === 'soggiorno' ? 'h' : (en ? 'h/day' : 'h/giorno');
         return r.righe.filter(f => typeof f.oreTot === 'number' && f.oreTot > 0).map(f => `${(en ? f.en : f.it) || f.it || f.en} ${f2(f.oreTot)} ${uh}`).join(', '); }
       if (S.srvUnita(st, k).orario) { const h = oreH(k), hd = ((st.prezziServizi || {})[k] || {}).ore; const z = h != null ? h : hd; return typeof z === 'number' && z > 0 ? `${f2(z)} h` : ''; }
       return ''; };
@@ -559,8 +559,9 @@
             const dn = (m, t) => m === 'pred' && cDef ? `${t} (${S.CARICO_BREVE[cDef] || cDef})` : t;
             return `<label class="off-ssel"><span>Chi paga</span><select data-smsel aria-label="Chi paga ${esc(x.label)}">${CH.map(([m, t]) => `<option value="${m}" ${d.modo === m ? 'selected' : ''}>${esc(dn(m, t))}${d.modo === 'pred' && m === cDef ? ' · di norma' : ''}</option>`).join('')}</select></label>`
               + (d.modo === 'parte' || d.modo === 'pred' ? `<label class="off-ssel"><span>Al cliente</span><select data-sqsel aria-label="Al cliente ${esc(x.label)}">${QU.map(([q, t]) => `<option value="${q}" ${(d.quota || '') === q ? 'selected' : ''}>${esc(q === '' && qDef ? `Predefinito (${qDef === 'separato' ? 'voce separata' : 'totale unico'})` : t)}</option>`).join('')}</select></label>` : '')
+              + `<label class="off-ssel"><span>Prezzo</span><select data-sfsel aria-label="Prezzo di ${esc(x.label)}"><option value="">Da scheda villa</option><option value="imp" ${(o.srv[x.key] || {}).fonte === 'imp' ? 'selected' : ''}>Predefinito</option></select></label>`
               + extraInline(x, d); })()}</div>${d.on && d.modo === 'pred' ? `<small class="note off-srv-who">${esc(chiInclude(x.key))}${nEcc ? ` · <span class="off-ecc" title="${esc(cv.ecc.map(v => v.name + ': ' + S.CARICO_BREVE[S.caricoDef(st, v, x.key, o.tariff)]).join(', '))}">${nEcc} ${nEcc === 1 ? 'villa' : 'ville'} eccezione: ${esc(cv.ecc.map(v => v.name).join(', '))}</span>` : ''}</small>` : ''}</td>
-        <td><input data-sprz inputmode="numeric" value="${esc(d.prezzo)}" placeholder="da scheda villa" title="${d.modo === 'esmeralda' || d.modo === 'proprietario' ? 'Omaggio: il valore mostrato (non sommato al totale). ' : ''}Vuoto: per ogni villa il prezzo della sua scheda (o quello di Impostazioni). Scritto: uguale per tutte le ville; 0 = senza prezzo" ${d.on ? '' : 'disabled'} aria-label="Prezzo di ${esc(x.label)}"></td></tr>`}` + extraRow(x, d); }).join('');
+        <td><input data-sprz inputmode="numeric" value="${esc(d.prezzo)}" placeholder="${(o.srv[x.key] || {}).fonte === 'imp' ? 'predefinito' : 'da scheda villa'}" title="${d.modo === 'esmeralda' || d.modo === 'proprietario' ? 'Omaggio: il valore mostrato (non sommato al totale). ' : ''}Vuoto: per ogni villa il prezzo della sua scheda (o quello di Impostazioni). Scritto: uguale per tutte le ville; 0 = senza prezzo" ${d.on ? '' : 'disabled'} aria-label="Prezzo di ${esc(x.label)}"></td></tr>`}` + extraRow(x, d); }).join('');
     };
     // sotto il servizio spuntato: ospiti occupanti (se il prezzo li usa), giorni (servizi al giorno) o settimane (a settimana) e il personale a ore
     // (v290) senza personale: ospiti e giorni/settimane/ore sulla riga del servizio, accanto ai menu
@@ -583,14 +584,14 @@
       const hl = u.giornaliero ? 'h/giorno' : u.settimanale ? 'h/sett.' : 'h in tutto', cosa = S.perCamere(st, k) ? 'camere' : 'ospiti';
       const ov = o.srvOre[k] || {}, f2 = v => typeof v === 'number' ? String(v).replace('.', ',') : '';
       // (v290) personale in un riquadro che si apre con un clic; chiuso mostra figure attive, giorni e ospiti
-      const attive = S.figureDi(st, k).filter(f => { const z = ov[f.id] || {}; if (z.on === true || z.on === false) return z.on; return (scelte().length ? scelte() : [null]).some(v => S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: Object.assign({}, ov, { [f.id]: Object.assign({}, z, { on: undefined }) }) }).righe.some(r => r.id === f.id)); });
+      const attive = S.figureDi(st, k).filter(f => { const z = ov[f.id] || {}; if (z.on === true || z.on === false) return z.on; return (scelte().length ? scelte() : [null]).some(v => S.oreCalc(st, k, 7, { villa: v, prezziImp: (o.srv[k] || {}).fonte === 'imp', ospiti: ospK(k), over: Object.assign({}, ov, { [f.id]: Object.assign({}, z, { on: undefined }) }) }).righe.some(r => r.id === f.id)); });
       const ggTxt = u.giornaliero ? (() => { const n0 = giorniOre(k, pe), tot = notti != null ? S.srvGiorniK(st, k, notti) : null; const n = n0 != null ? n0 : tot; return n != null ? `${n} gg` : ''; })() : u.settimanale ? (() => { const s0 = settOre(k), tot = notti != null ? Math.round(notti / 7 * 100) / 100 : null, n = s0 != null ? s0 : tot; return n != null ? `${String(n).replace('.', ',')} sett.` : ''; })() : '';
       const riass = [attive.length ? attive.map(f => f.it).join(' + ') : 'nessuna figura', ggTxt, osp && ospK(k) ? ospK(k) + ' ospiti' : ''].filter(Boolean).join(' · ');
       const aperto = !!(o.srvAperti || {})[k];
       return `<tr class="off-ore-r"><td colspan="3"><details class="off-ore-d" data-okd="${esc(k)}" ${aperto ? 'open' : ''}><summary>Personale: <b>${esc(riass)}</b></summary><div class="off-ore"><div class="off-ore-h"><span class="note">${nota}</span>${osp ? ospIn(k) : ''}${tempo}</div>
         ${pers ? S.figureDi(st, k).map(f => { const z = ov[f.id] || {};
         // casella: attiva secondo ospiti/camere (in almeno una delle ville scelte), oppure forzata a mano (z.on); ↺ torna automatica
-        const autoOn = (scelte().length ? scelte() : [null]).some(v => S.oreCalc(st, k, 7, { villa: v, ospiti: ospK(k), over: Object.assign({}, ov, { [f.id]: Object.assign({}, z, { on: undefined }) }) }).righe.some(r => r.id === f.id));
+        const autoOn = (scelte().length ? scelte() : [null]).some(v => S.oreCalc(st, k, 7, { villa: v, prezziImp: (o.srv[k] || {}).fonte === 'imp', ospiti: ospK(k), over: Object.assign({}, ov, { [f.id]: Object.assign({}, z, { on: undefined }) }) }).righe.some(r => r.id === f.id));
         const forz = z.on === true || z.on === false, attiva = forz ? z.on : autoOn;
         return `<div class="off-ore-f${attiva ? '' : ' off-fig-no'}"><label class="off-fig-on" title="${forz ? 'Forzata a mano' : 'Automatica: secondo ' + cosa}"><input type="checkbox" data-ofon="${esc(k)}|${esc(f.id)}" ${attiva ? 'checked' : ''}><b>${esc(f.it)}</b>${forz ? `<button type="button" class="off-fig-auto" data-ofauto="${esc(k)}|${esc(f.id)}" title="Torna automatica (secondo ${cosa})">↺</button>` : ''}</label><small class="note">${f.da > 1 ? 'da ' + f.da + ' ' + cosa : 'sempre'}</small><span><input data-ofv="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(z.vendita != null ? String(z.vendita) : '')}" placeholder="${esc(f2(f.vendita))}"> ${S.isGiorn(st, k) ? S.lblPrezzo(st, k) : '€/h'}</span>${S.isGiorn(st, k) ? '' : `<span><input data-ofo="${esc(k)}|${esc(f.id)}" inputmode="decimal" value="${esc(z.ore != null ? String(z.ore) : '')}" placeholder="${esc(f2(f.ore))}"> ${hl}</span>`}${u.giornaliero ? `<span><input data-ofgg="${esc(k)}|${esc(f.id)}" inputmode="numeric" value="${esc(z.gg != null ? String(z.gg) : '')}" placeholder="${S.ggOk(f.gg) != null ? f.gg : 7}" title="Giorni a settimana di questa figura (vuoto = di norma)"> gg/sett.</span>` : ''}</div>`; }).join('') : ''}</div></details></td></tr>`; };
     // riepilogo interno: valore pieno del servizio e parte compresa dalla scheda villa (proprietario), da mostrare in negativo
@@ -747,6 +748,9 @@
       const on = !d0.on && !d0.escl, escl = d0.on && !voce; o.srv[k] = Object.assign({}, o.srv[k], { on, escl });
       // spuntando il servizio si spuntano anche le sue descrizioni collegate (poi si possono togliere una per una)
       if (on) { const sel = incSel().slice(); S.inclusioniDi(st).filter(i => i.servizio === k).forEach(i => { if (!sel.includes(i.id)) sel.push(i.id); }); o.incSel = sel; } drawSrv(); drawTexts(); save(); });
+    // (v304) Prezzo: Da scheda villa (villa, se no Impostazioni) / Predefinito (sempre Impostazioni) → o.srv[k].fonte
+    $('#off-srv').addEventListener('change', e => { const sf = e.target.closest('[data-sfsel]'); if (!sf) return; const k = e.target.closest('[data-ok]').dataset.ok;
+      o.srv[k] = Object.assign({}, o.srv[k]); if (sf.value) o.srv[k].fonte = sf.value; else delete o.srv[k].fonte; drawSrv(); drawRiep(); drawTexts(); save(); });
     $('#off-srv').addEventListener('change', e => { const sm = e.target.closest('[data-smsel]'), sq = e.target.closest('[data-sqsel]'); if (!sm && !sq) return; const k = e.target.closest('[data-ok]').dataset.ok;
       if (sm) { const cur = Object.assign({}, o.srv[k]); delete cur.incluso; o.srv[k] = Object.assign(cur, { modo: sm.value }); }
       else { o.srv[k] = Object.assign({}, o.srv[k], { quota: sq.value || undefined }); if (!sq.value) delete o.srv[k].quota; }
