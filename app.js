@@ -1427,9 +1427,10 @@ window.SDBStore.ready.then(function () {
       </div>
       <section class="card"><h2>Caratteristiche</h2><div class="grid">${FIELDS.caratteristiche.map(([k, l]) => inp(k, l)).join('')}</div>
         <label class="field" style="margin-top:12px"><span>Layout (contratto) <small class="note">un testo per italiano e inglese; vuoto = camere e bagni</small></span><textarea data-k="layout" rows="3" placeholder="es. Main villa: 4 double bedrooms en suite · Guest house: 2 twin bedrooms">${esc(v.layout || '')}</textarea></label></section>
-      <section class="card"><h2>Servizi compresi nel prezzo</h2>
+      <section class="card"><h2>Servizi della villa</h2><h3 class="v-srv-h3">Compresi nel prezzo</h3>
         <p class="note">I servizi che in questa villa dà il proprietario, con la <b>quantità compresa</b> (ore al giorno, giorni a settimana, settimane; per il personale le ore di ogni figura). Nelle Offerte, se la quantità offerta è uguale o minore, il servizio risulta compreso per intero; se è maggiore il cliente paga solo la differenza (al cliente non si vede). Campi vuoti = compreso tutto. I servizi non aggiunti seguono Impostazioni.</p>
         <div class="v-srv" id="v-srv"></div>
+        ${hiddenField('listino') ? '' : '<div id="v-srvp"></div>'}
       </section>
       <section class="card"><h2>Contatori delle utenze</h2>
         <p class="note">I contatori della villa (luce, acqua, gas), anche più di uno per tipo. Nella prenotazione si scrivono le letture di ognuno; <b>Addebita al cliente</b>: il consumo va nel totale da far pagare, altrimenti resta visibile come costo interno. Senza contatori la prenotazione usa Acqua, Gas ed Elettricità, tutti addebitati.</p>
@@ -1551,6 +1552,36 @@ window.SDBStore.ready.then(function () {
       $('#v-loc-x').onclick = () => { showNew(false); locSel.value = normLoc(v.location) || ''; };
     }
 
+    // (v307) servizi a pagamento con condizioni della villa: nello stesso riquadro dei compresi (visibili solo a chi vede il listino)
+    function drawSrvp() { const box = $('#v-srvp'); if (!box) return; box.innerHTML = srvPrezziHtml(ro); if (ro) return;
+      const vspT = $('.v-srvp', box); if (vspT) vspT.addEventListener('input', e => { const el = e.target.closest('input'); if (!el) return;
+        const raw = String(el.value).trim(), val = el.hasAttribute('data-dec') ? (raw !== '' && isFinite(Number(raw.replace(',', '.'))) ? Number(raw.replace(',', '.')) : null) : S.parseMoney(raw), num = typeof val === 'number' ? val : null;
+        const put = (obj, key) => { if (num == null) delete obj[key]; else obj[key] = num; };
+        const svK = k => { v.srvVilla = Object.assign({}, v.srvVilla); v.srvVilla[k] = JSON.parse(JSON.stringify(v.srvVilla[k] || {})); return v.srvVilla[k]; };
+        let k;
+        if (el.dataset.vsp) { k = el.dataset.vsp; v.prezziServizi = Object.assign({}, v.prezziServizi); put(v.prezziServizi, k); }
+        else if (el.dataset.va) { const key = el.dataset.va; k = key.split('@')[0]; v.pricing = Object.assign({}, v.pricing); v.pricing.srvAcq = Object.assign({}, v.pricing.srvAcq); put(v.pricing.srvAcq, key); }
+        else if (el.dataset.vso) { const [k0, c] = el.dataset.vso.split('|'); k = k0; put(svK(k), c); }
+        else if (el.dataset.vsl) { k = el.dataset.vsl; const o = svK(k); o.loc = o.loc || {}; put(o.loc, String(v.location || '').trim().toUpperCase()); }
+        else if (el.dataset.vsf) { const [k0, da] = el.dataset.vsf.split('|'); k = k0; const o = svK(k); o.fasce = o.fasce || {}; put(o.fasce, da); }
+        else if (el.dataset.vsg) { const [k0, id, c] = el.dataset.vsg.split('|'); k = k0; const o = svK(k); o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); }
+        else if (el.dataset.vtv) { const [k0, id, c] = el.dataset.vtv.split('|'); k = k0; const o = svK(k); if (id) { o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); } else put(o, c); }
+        else return;
+        const pr = $(`[data-vspr="${CSS.escape(k)}"]`, box); if (pr) pr.textContent = prova(k);
+        if (applicaSpese(v) && $('#prices')) drawPrices(); save();
+      });
+      const spB = $('.v-srvp-box', box); if (spB) { const svK2 = k => { v.srvVilla = Object.assign({}, v.srvVilla); v.srvVilla[k] = JSON.parse(JSON.stringify(v.srvVilla[k] || {})); return v.srvVilla[k]; };
+        const rif = () => { applicaSpese(v); save(); drawSrvp(); if ($('#prices')) drawPrices(); };
+        spB.addEventListener('change', e => { const c = e.target.closest('[data-vtt]'); if (!c) return; const [k, f] = c.dataset.vtt.split('|'), o = svK2(k); if (c.checked) o[f] = true; else delete o[f]; rif(); });
+        spB.addEventListener('click', async e => {
+          if (e.target.closest('#v-srvp-addb')) { const k = $('#v-srvp-sel', box).value; if (!k) { toast('Scegli un servizio'); return; } svK2(k); rif(); return; }
+          const dl = e.target.closest('[data-vsdel2]'); if (!dl) return; const k = dl.dataset.vsdel2;
+          if (!(await window.SDBConferma('Togliere il servizio a pagamento della villa? I suoi prezzi e tetti si cancellano e vale di nuovo Impostazioni.', { titolo: 'Togliere il servizio?', ok: 'Togli', danger: true }))) return;
+          if (v.srvVilla) { v.srvVilla = Object.assign({}, v.srvVilla); delete v.srvVilla[k]; } if (v.prezziServizi) { v.prezziServizi = Object.assign({}, v.prezziServizi); delete v.prezziServizi[k]; }
+          if (v.pricing && v.pricing.srvAcq) { v.pricing = Object.assign({}, v.pricing); v.pricing.srvAcq = Object.assign({}, v.pricing.srvAcq); Object.keys(v.pricing.srvAcq).forEach(z => { if (z === k || z.indexOf(k + '@') === 0) delete v.pricing.srvAcq[z]; }); }
+          rif(); }); }
+    }
+    drawSrvp();
     if ($('#prices')) drawPrices();
     function drawPrices() {
       if (ro) return drawPricesRO();
@@ -1577,35 +1608,8 @@ window.SDBStore.ready.then(function () {
             <td><input data-f="acquisto" data-i="${i}" inputmode="numeric" value="${esc(fmtIn(p.acquisto[i]))}" placeholder="${(() => { const z = S.acqDaSett(v, t, i); return z === 'ND' ? 'ND (dalle settimane)' : typeof z === 'number' ? esc(fmtIn(z)) : '—'; })()}" title="Vuoto = somma degli acquisti delle settimane del periodo"></td>
             <td><input class="adj" data-f="rettifica" data-i="${i}" inputmode="numeric" value="${esc(p.rettifica[i] ? fmtIn(p.rettifica[i]) : '')}" placeholder="0"></td>
             <td class="sale" data-sale="${i}"></td><td class="mg" data-mg="${i}"></td></tr>`).join('')}
-        </tbody></table></div>
-        ${srvPrezziHtml(false)}`;
+        </tbody></table></div>`;
       per.forEach((_, i) => upd(i));
-      const vspT = $('.v-srvp', box); if (vspT) vspT.addEventListener('input', e => { const el = e.target.closest('input'); if (!el) return;
-        const raw = String(el.value).trim(), val = el.hasAttribute('data-dec') ? (raw !== '' && isFinite(Number(raw.replace(',', '.'))) ? Number(raw.replace(',', '.')) : null) : S.parseMoney(raw), num = typeof val === 'number' ? val : null;
-        const put = (obj, key) => { if (num == null) delete obj[key]; else obj[key] = num; };
-        const svK = k => { v.srvVilla = Object.assign({}, v.srvVilla); v.srvVilla[k] = JSON.parse(JSON.stringify(v.srvVilla[k] || {})); return v.srvVilla[k]; };
-        let k;
-        if (el.dataset.vsp) { k = el.dataset.vsp; v.prezziServizi = Object.assign({}, v.prezziServizi); put(v.prezziServizi, k); }
-        else if (el.dataset.va) { const key = el.dataset.va; k = key.split('@')[0]; v.pricing = Object.assign({}, v.pricing); v.pricing.srvAcq = Object.assign({}, v.pricing.srvAcq); put(v.pricing.srvAcq, key); }
-        else if (el.dataset.vso) { const [k0, c] = el.dataset.vso.split('|'); k = k0; put(svK(k), c); }
-        else if (el.dataset.vsl) { k = el.dataset.vsl; const o = svK(k); o.loc = o.loc || {}; put(o.loc, String(v.location || '').trim().toUpperCase()); }
-        else if (el.dataset.vsf) { const [k0, da] = el.dataset.vsf.split('|'); k = k0; const o = svK(k); o.fasce = o.fasce || {}; put(o.fasce, da); }
-        else if (el.dataset.vsg) { const [k0, id, c] = el.dataset.vsg.split('|'); k = k0; const o = svK(k); o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); }
-        else if (el.dataset.vtv) { const [k0, id, c] = el.dataset.vtv.split('|'); k = k0; const o = svK(k); if (id) { o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); } else put(o, c); }
-        else return;
-        const pr = $(`[data-vspr="${CSS.escape(k)}"]`, box); if (pr) pr.textContent = prova(k);
-        if (applicaSpese(v)) { per.forEach((_, i) => upd(i)); const sv = $('.sp-auto-v', box); if (sv) sv.textContent = S.money(v.pricing[t].spese) || '0 €'; } save();
-      });
-      const spB = $('.v-srvp-box', box); if (spB) { const svK2 = k => { v.srvVilla = Object.assign({}, v.srvVilla); v.srvVilla[k] = JSON.parse(JSON.stringify(v.srvVilla[k] || {})); return v.srvVilla[k]; };
-        const rif = () => { applicaSpese(v); save(); drawPrices(); };
-        spB.addEventListener('change', e => { const c = e.target.closest('[data-vtt]'); if (!c) return; const [k, f] = c.dataset.vtt.split('|'), o = svK2(k); if (c.checked) o[f] = true; else delete o[f]; rif(); });
-        spB.addEventListener('click', async e => {
-          if (e.target.closest('#v-srvp-addb')) { const k = $('#v-srvp-sel', box).value; if (!k) { toast('Scegli un servizio'); return; } svK2(k); rif(); return; }
-          const dl = e.target.closest('[data-vsdel2]'); if (!dl) return; const k = dl.dataset.vsdel2;
-          if (!(await window.SDBConferma('Togliere il servizio a pagamento della villa? I suoi prezzi e tetti si cancellano e vale di nuovo Impostazioni.', { titolo: 'Togliere il servizio?', ok: 'Togli', danger: true }))) return;
-          if (v.srvVilla) { v.srvVilla = Object.assign({}, v.srvVilla); delete v.srvVilla[k]; } if (v.prezziServizi) { v.prezziServizi = Object.assign({}, v.prezziServizi); delete v.prezziServizi[k]; }
-          if (v.pricing && v.pricing.srvAcq) { v.pricing = Object.assign({}, v.pricing); v.pricing.srvAcq = Object.assign({}, v.pricing.srvAcq); Object.keys(v.pricing.srvAcq).forEach(z => { if (z === k || z.indexOf(k + '@') === 0) delete v.pricing.srvAcq[z]; }); }
-          rif(); }); }
       const pm = $('#p-perm', box);
       if (pm) pm.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -1648,8 +1652,7 @@ window.SDBStore.ready.then(function () {
         <div class="tbl-wrap"><table class="prices"><thead><tr><th>Periodo</th>${canAcq() ? '<th style="text-align:right">Acquisto (netto)</th>' : ''}<th style="text-align:right">Vendita (listino)</th></tr></thead><tbody>
           ${per.map((pp, i) => { const sale = S.priceAt(v, t, i, 'listino'); const net = canAcq() ? S.priceAt(v, t, i, 'netto') : null;
             return `<tr><td class="per">${esc(pp.label)}${pp.label.includes(S.dm(pp.from)) ? '' : `<small>${S.dm(pp.from)} → ${S.dm(pp.to)}</small>`}</td>${canAcq() ? `<td class="sale">${net === null ? '—' : S.money(net)}</td>` : ''}<td class="sale${sale === 'ND' || sale === null ? ' nd' : ''}">${sale === null ? '—' : S.money(sale)}</td></tr>`; }).join('')}
-        </tbody></table></div>
-        ${srvPrezziHtml(true)}`;
+        </tbody></table></div>`;
       $('#p-tabs', box).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; villaTab = b.dataset.t; drawPrices(); });
     }
     // (v306) servizi a pagamento con condizioni della villa: solo quelli aggiunti (srvVilla[k] presente o prezzi della villa scritti);
@@ -1685,7 +1688,7 @@ window.SDBStore.ready.then(function () {
           if (r && r.tipo && r.tipo.indexOf('fasce') === 0) S.fasceDi(r).forEach(f => rows.push(riga(`da ${f.da}${f.a != null ? ' a ' + f.a : ' e oltre'} ${/Ospiti$/.test(r.tipo) ? 'ospiti' : 'camere'}`, cel(`data-va="${esc(k + '@f:' + f.da)}"`, VA[k + '@f:' + f.da], n2(AG[k + '@f:' + f.da])), cel(`data-vsf="${esc(k)}|${f.da}"`, (o.fasce || {})[f.da], n2(f.vendita))))); }
         return hdr + rows.join(''); }).join('');
       const add = sola || !liberi.length ? '' : `<p class="v-srv-add"><select id="v-srvp-sel" aria-label="Servizio a pagamento da aggiungere"><option value="">Scegli un servizio…</option>${liberi.map(x => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select> <button type="button" class="btn small" id="v-srvp-addb">+ Aggiungi servizio a pagamento</button></p>`;
-      return `<div class="v-sub v-srvp-box"><h3>Servizi a pagamento con condizioni della villa</h3>
+      return `<div class="v-sub v-srvp-box"><h3>A pagamento con condizioni della villa</h3>
         <p class="note">Servizi che la villa offre a pagamento con un suo prezzo. In grigio il valore di Impostazioni: vuoto = vale quello. <b>Tetto minimo</b>: sotto si conta il minimo (anche nella mail). <b>Tetto massimo</b>: fino al massimo vale il prezzo della villa, oltre il prezzo di Impostazioni. Se il servizio è anche compreso, i tetti valgono sopra la parte compresa. I servizi non aggiunti seguono Impostazioni. A destra la prova su 7 notti con la capienza della villa.</p>
         ${l.length ? `<div class="tbl-wrap"><table class="prices v-srvp"><thead><tr><th>Voce</th>${acq ? '<th class="num">Acquisto €</th>' : ''}<th class="num">Vendita €</th><th class="num">Minimo</th><th class="num">Massimo</th></tr></thead><tbody>${righe}</tbody></table></div>` : '<p class="note">Nessun servizio aggiunto.</p>'}${add}</div>`;
     }
