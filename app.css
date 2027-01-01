@@ -1721,3 +1721,9 @@ table.off-srv > thead > tr > th:last-child, #off-srv tr[data-ok] > td:last-child
 .dlg-pvar .pv-gd.pv-gg .pv-gr.acq { grid-template-columns: 1.3fr 1.1fr 62px repeat(2, 90px) 76px auto; }
 .dlg-pvar .pv-gr input[data-ggg] { text-align: right; }
 @media (max-width: 640px) { .dlg-pvar .pv-gg .pv-gr, .dlg-pvar .pv-gg .pv-gr.acq { grid-template-columns: 1fr 1fr 1fr; } }
+/* v297 servizi non compresi nel prezzo della villa: stessi campi di Impostazioni */
+.v-srvp .num { text-align: right; width: 120px; }
+.v-srvp .num input { width: 100%; text-align: right; }
+.v-srvp tr.vsp-h td { background: var(--head, #f4efe6); padding-top: 10px; }
+.v-srvp .vsp-pr { float: right; font-size: 12px; color: var(--muted, #777); }
+.v-srvp .vsp-l { padding-left: 18px; }

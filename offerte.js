@@ -96,7 +96,7 @@
     const prezzoSrvBase = (v, k, pieno) => { const pe = v ? perOf(v) : null, notti = pe && pe.from && pe.to ? S.diffDays(pe.from, pe.to) : 0;
       // "A carico cliente" scelto a mano: il cliente paga il 100%, anche se la scheda villa lo comprende (tutto o in parte)
       const tempo = { giorni: giorniOre(k, pe), settimane: settOre(k), ore: oreH(k), villa: v, noIncl: pieno || srvDi(k).modo === 'parte' };
-      const pv = (v && v.prezziServizi || {})[k]; if (typeof pv === 'number') return S.srvPrezzo(st, k, pv, notti, tempo); const d = (st.prezziServizi || {})[k] || {};
+      const d = (st.prezziServizi || {})[k] || {};
       return S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, notti, Object.assign({ villa: v, ospiti: ospK(k), over: o.srvOre[k] }, tempo)); };
     // servizi a ore: giorni della settimana in cui c'è il servizio (o.srvOre[k]._gg = [0..6], 0 = domenica; mancante = tutti) → giorni del soggiorno che cadono in quei giorni
     // ospiti occupanti scritti sotto il servizio che li usa (vuoto = capienza della villa)
@@ -249,7 +249,7 @@
     // o messo "a parte", il listino si rifà con la stessa formula (agenzia e arrotondamento) senza quel servizio
     const inListinoOff = (v, k) => S.predefSet(st, k, o.tariff) && S.quotaTarDi(st, k, o.tariff) === 'totale' && S.caricoDef(st, v, k, o.tariff) === 'parte';
     const prezzoListinoSrv = (v, k) => { const n = (S.TAR_SETT[o.tariff] || 1) * 7, pv = (v.prezziServizi || {})[k], d = (st.prezziServizi || {})[k] || {};
-      const z = typeof pv === 'number' ? S.srvPrezzo(st, k, pv, n, { villa: v }) : S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, n, { villa: v }); return typeof z === 'number' ? z : 0; };
+      const z = S.srvPrezzoV(st, k, typeof pv === 'number' ? pv : typeof d.vendita === 'number' ? d.vendita : null, n, { villa: v }); return typeof z === 'number' ? z : 0; };
     const srvToltiListino = v => srvList().filter(x => inListinoOff(v, x.key) && (!srvDi(x.key).on || !inclusoPer(v, x.key)));
     const listinoAt = (v, ix) => { const x = S.priceAt(v, o.tariff, ix, 'listino'); const p = v.pricing && v.pricing[o.tariff];
       if (typeof x !== 'number' || !p) return x; const tolti = srvToltiListino(v); if (!tolti.length) return x;

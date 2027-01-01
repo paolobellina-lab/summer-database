@@ -134,7 +134,7 @@ window.SDBStore.ready.then(function () {
   const speseAuto = (v, t) => { const st = settings(), n = (S.TAR_SETT[t] || 1) * 7, det = []; let tot = 0;
     servizi(st.servizi).concat(vociPrezzo(st)).forEach(x => { if (!inListino(st, v, x.key, t)) return; const pv = (v.prezziServizi || {})[x.key], d = (st.prezziServizi || {})[x.key] || {};
       // prezzo della scheda villa così com'è; altrimenti quello di Impostazioni adattato alla villa (località, gruppi o fasce su capienza e camere)
-      const pz = typeof pv === 'number' ? S.srvPrezzo(st, x.key, pv, n, { villa: v }) : S.srvPrezzoV(st, x.key, typeof d.vendita === 'number' ? d.vendita : null, n, { villa: v }); if (typeof pz !== 'number') { det.push([x.label, null]); return; } tot += pz; det.push([x.label, pz]); });
+      const pz = S.srvPrezzoV(st, x.key, typeof pv === 'number' ? pv : typeof d.vendita === 'number' ? d.vendita : null, n, { villa: v }); if (typeof pz !== 'number') { det.push([x.label, null]); return; } tot += pz; det.push([x.label, pz]); });
     return { tot, det }; };
   const applicaSpese = v => { if (!speseAutoOn() || !v || !v.pricing) return false; let ch = false;
     S.TARIFFE.forEach(t => { const p = v.pricing[t.key]; if (!p) return; const s0 = speseAuto(v, t.key).tot; if (p.spese !== s0) { p.spese = s0; ch = true; } }); return ch; };
@@ -1561,11 +1561,21 @@ window.SDBStore.ready.then(function () {
         </tbody></table></div>
         ${srvPrezziHtml(false)}`;
       per.forEach((_, i) => upd(i));
-      $$('[data-vsp]', box).forEach(el => el.addEventListener('input', () => {
-        const k = el.dataset.vsp, val = S.parseMoney(el.value); v.prezziServizi = Object.assign({}, v.prezziServizi);
-        if (typeof val === 'number') v.prezziServizi[k] = val; else delete v.prezziServizi[k];
+      const vspT = $('.v-srvp', box); if (vspT) vspT.addEventListener('input', e => { const el = e.target.closest('input'); if (!el) return;
+        const raw = String(el.value).trim(), val = el.hasAttribute('data-dec') ? (raw !== '' && isFinite(Number(raw.replace(',', '.'))) ? Number(raw.replace(',', '.')) : null) : S.parseMoney(raw), num = typeof val === 'number' ? val : null;
+        const put = (obj, key) => { if (num == null) delete obj[key]; else obj[key] = num; };
+        const svK = k => { v.srvVilla = Object.assign({}, v.srvVilla); v.srvVilla[k] = JSON.parse(JSON.stringify(v.srvVilla[k] || {})); return v.srvVilla[k]; };
+        let k;
+        if (el.dataset.vsp) { k = el.dataset.vsp; v.prezziServizi = Object.assign({}, v.prezziServizi); put(v.prezziServizi, k); }
+        else if (el.dataset.va) { const key = el.dataset.va; k = key.split('@')[0]; v.pricing = Object.assign({}, v.pricing); v.pricing.srvAcq = Object.assign({}, v.pricing.srvAcq); put(v.pricing.srvAcq, key); }
+        else if (el.dataset.vso) { const [k0, c] = el.dataset.vso.split('|'); k = k0; put(svK(k), c); }
+        else if (el.dataset.vsl) { k = el.dataset.vsl; const o = svK(k); o.loc = o.loc || {}; put(o.loc, String(v.location || '').trim().toUpperCase()); }
+        else if (el.dataset.vsf) { const [k0, da] = el.dataset.vsf.split('|'); k = k0; const o = svK(k); o.fasce = o.fasce || {}; put(o.fasce, da); }
+        else if (el.dataset.vsg) { const [k0, id, c] = el.dataset.vsg.split('|'); k = k0; const o = svK(k); o.fig = o.fig || {}; o.fig[id] = o.fig[id] || {}; put(o.fig[id], c); }
+        else return;
+        const pr = $(`[data-vspr="${CSS.escape(k)}"]`, box); if (pr) pr.textContent = prova(k);
         if (applicaSpese(v)) { per.forEach((_, i) => upd(i)); const sv = $('.sp-auto-v', box); if (sv) sv.textContent = S.money(v.pricing[t].spese) || '0 €'; } save();
-      }));
+      });
       const pm = $('#p-perm', box);
       if (pm) pm.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -1615,16 +1625,37 @@ window.SDBStore.ready.then(function () {
     }
     // servizi non compresi nel prezzo: prezzo di vendita per questa villa (vuoto = predefinito di Impostazioni). Le Offerte lo usano.
     function srvPrezziHtml(sola) {
-      const def = k => { const d = (st.prezziServizi || {})[k] || {}; const p = S.srvAdatta(st, k, typeof d.vendita === 'number' ? d.vendita : null, { villa: v }); return typeof p === 'number' ? p : null; };
+      // (v297) stessi campi di Impostazioni → Servizi (acquisto a sinistra, vendita a destra); in grigio il valore di Impostazioni, vuoto = quello
       const l = servizi(st.servizi).filter(x => !(v.serviziInclusi || []).includes(x.key) || S.inclParte(v, x.key));
       if (!l.length) return '';
+      const acq = canAcq(), AG = data().serviziAcquisto || {}, VA = (v.pricing && v.pricing.srvAcq) || {}, SV = v.srvVilla || {}, PV = v.prezziServizi || {};
+      const loc = String(v.location || '').trim().toUpperCase(), n2 = x => typeof x === 'number' ? fmtIn(x) : '', dec = x => typeof x === 'number' ? String(x).replace('.', ',') : '';
+      const cel = (attr, val, ph, d) => sola ? `<td class="num">${typeof val === 'number' ? (d ? dec(val) : S.money(val)) : `<span class="note">${ph === '' ? '—' : esc(ph)}</span>`}</td>`
+        : `<td class="num"><input ${attr} inputmode="decimal" value="${esc(d ? dec(val) : n2(val))}" placeholder="${esc(ph === '' ? '—' : ph)}"></td>`;
+      const vuota = '<td></td>';
+      const UN = { soggiorno: 'a soggiorno', settimana: 'a settimana', giorno: 'al giorno', ore: 'a ore' };
+      const righe = l.map(x => { const k = x.key, d = (st.prezziServizi || {})[k] || {}, u = S.srvUnita(st, k), pers = S.isOre(st, k), r = S.regolaDi(st, k), o = SV[k] || {};
+        const conGg = u.giornaliero || u.orario, desc = [UN[u.unita] || '', conGg ? (S.soloNotti(st, k) ? 'solo notti' : 'notti + 1') : '', r && r.tipo ? ((S.REGOLE.find(z => z[0] === r.tipo) || [])[1] || '') : ''].filter(Boolean).join(' · ');
+        const pr = prova(k), rows = [];
+        const hdr = `<tr class="vsp-h"><td colspan="${acq ? 5 : 4}"><b>${esc(x.label)}</b> <small class="note">${esc(desc)}</small><span class="vsp-pr" data-vspr="${esc(k)}">${pr}</span></td></tr>`;
+        const riga = (lbl, a, vd, ore, gg) => `<tr><td class="vsp-l">${lbl}</td>${acq ? a : ''}${vd}${ore || vuota}${gg || vuota}</tr>`;
+        if (pers) S.figureDi(st, k).forEach(f => { const z = (o.fig || {})[f.id] || {}, oreOr = S.oreOrarie(st, k);
+          rows.push(riga(esc(f.it || f.en || 'Figura') + ` <small class="note">${f.da > 1 ? 'da ' + f.da : ''} ${esc(S.lblPrezzo(st, k))}</small>`, cel(`data-va="${esc(k + '@h:' + f.id)}"`, VA[k + '@h:' + f.id], n2(AG[k + '@h:' + f.id])), cel(`data-vsg="${esc(k)}|${esc(f.id)}|vendita"`, z.vendita, n2(f.vendita)),
+            oreOr ? cel(`data-vsg="${esc(k)}|${esc(f.id)}|ore" data-dec`, z.ore, dec(f.ore), true) : '', u.giornaliero ? cel(`data-vsg="${esc(k)}|${esc(f.id)}|gg" data-dec`, z.gg, f.gg ? String(f.gg) : '7', true) : '')); });
+        else { rows.push(riga('Prezzo normale', cel(`data-va="${esc(k)}"`, VA[k], n2(AG[k])), cel(`data-vsp="${esc(k)}"`, PV[k], n2(d.vendita)),
+            u.orario ? cel(`data-vso="${esc(k)}|ore" data-dec`, o.ore, dec(d.ore) || '1', true) : '', conGg ? cel(`data-vso="${esc(k)}|ggSett" data-dec`, o.ggSett, d.ggSett ? String(d.ggSett) : (u.orario ? '' : '7'), true) : ''));
+          if (Object.keys(d.loc || {}).length || Object.keys(o.loc || {}).length || Object.keys(AG).some(z => z.indexOf(k + '@loc:') === 0)) rows.push(riga('Prezzo a ' + esc(loc || '(località della villa)'), loc ? cel(`data-va="${esc(k + '@loc:' + loc)}"`, VA[k + '@loc:' + loc], n2(AG[k + '@loc:' + loc])) : vuota, loc ? cel(`data-vsl="${esc(k)}"`, (o.loc || {})[loc], n2(((d.loc || {})[loc] || {}).vendita)) : vuota));
+          if (r && r.tipo && r.tipo.indexOf('gruppi') === 0) rows.push(riga('Gruppi di ' + (/Ospiti$/.test(r.tipo) ? 'ospiti' : 'camere'), vuota, cel(`data-vso="${esc(k)}|n" data-dec`, o.n, r.n ? String(r.n) : '', true)));
+          if (r && r.tipo && r.tipo.indexOf('fasce') === 0) S.fasceDi(r).forEach(f => rows.push(riga(`da ${f.da}${f.a != null ? ' a ' + f.a : ' e oltre'} ${/Ospiti$/.test(r.tipo) ? 'ospiti' : 'camere'}`, cel(`data-va="${esc(k + '@f:' + f.da)}"`, VA[k + '@f:' + f.da], n2(AG[k + '@f:' + f.da])), cel(`data-vsf="${esc(k)}|${f.da}"`, (o.fasce || {})[f.da], n2(f.vendita))))); }
+        return hdr + rows.join(''); }).join('');
       return `<div class="v-sub"><h3>Servizi non compresi nel prezzo</h3>
-        <p class="note">Prezzo di vendita di ogni servizio per questa villa. Vuoto = prezzo predefinito di Impostazioni → Servizi e inclusioni. Le Offerte usano questi prezzi. I servizi compresi si scelgono in "Servizi compresi nel prezzo".</p>
-        <div class="tbl-wrap"><table class="prices v-srvp"><thead><tr><th>Servizio</th><th style="text-align:right">Prezzo €</th><th style="text-align:right">Predefinito</th></tr></thead><tbody>
-        ${l.map(x => { const pv = (v.prezziServizi || {})[x.key], d = def(x.key);
-          return `<tr><td>${esc(x.label)}</td><td style="text-align:right">${sola ? (typeof pv === 'number' ? S.money(pv) : '<span class="note">predefinito</span>') : `<input data-vsp="${esc(x.key)}" inputmode="numeric" value="${typeof pv === 'number' ? esc(fmtIn(pv)) : ''}" placeholder="${d === null ? '—' : esc(fmtIn(d))}">`}</td><td class="note" style="text-align:right">${d === null ? '—' : S.money(d)}</td></tr>`; }).join('')}
-        </tbody></table></div></div>`;
+        <p class="note">Valori di ogni servizio per questa villa, come in Impostazioni → Servizi e inclusioni. In grigio il valore di Impostazioni: vuoto = vale quello. Valgono per listino, Offerte e prenotazioni. A destra la prova su 7 notti con la capienza della villa.</p>
+        <div class="tbl-wrap"><table class="prices v-srvp"><thead><tr><th>Voce</th>${acq ? '<th class="num">Acquisto €</th>' : ''}<th class="num">Vendita €</th><th class="num">Ore al giorno</th><th class="num">Giorni a sett.</th></tr></thead><tbody>${righe}</tbody></table></div></div>`;
     }
+    // prova su 7 notti con la capienza della villa: acquisto · vendita
+    function prova(k) { const d = (st.prezziServizi || {})[k] || {}, AG = data().serviziAcquisto || {};
+      const vv = S.srvPrezzoV(st, k, typeof d.vendita === 'number' ? d.vendita : null, 7, { villa: v }), aa = canAcq() ? S.srvPrezzoV(st, k, typeof AG[k] === 'number' ? AG[k] : null, 7, { villa: v, acq: AG }) : null;
+      return 'Prova 7 notti: ' + (canAcq() ? (typeof aa === 'number' ? S.money(aa) : '—') + ' · ' : '') + (typeof vv === 'number' ? S.money(vv) : '—'); }
     function fmtIn(x) { if (x === null || x === undefined || x === '') return ''; if (x === 'ND') return 'ND'; return new Intl.NumberFormat('it-IT', { useGrouping: 'always' }).format(x); }
 
     // periodi della villa
